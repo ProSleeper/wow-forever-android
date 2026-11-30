@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -108,6 +109,7 @@ fun WoWForeverScreen(
     var hasSavedLogin by remember { mutableStateOf(BattleNetSignIn.load(context) != null) }
     var browserLogin by remember { mutableStateOf(BattleNetBrowserLogin.enabled(context)) }
     var motionTapSound by remember { mutableStateOf(MotionTapSound.enabled(context)) }
+    var fourWayDpad by remember { mutableStateOf(com.winlator.inputcontrols.FourWayDpad.enabled) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
     var aspectMode by remember { mutableStateOf(AspectMode.current(context)) }
@@ -753,6 +755,18 @@ fun WoWForeverScreen(
                             SnackbarManager.show(
                                 if (motionTapSound) "Game sound goes to MotionTap from the next launch (ALSA audio)."
                                 else "Back to PulseAudio from the next launch.",
+                            )
+                        }
+                        // For controllers whose D-pad slips onto a neighbouring direction when pressed hard.
+                        LinkButton(
+                            text = if (fourWayDpad) "D-pad: 4-way" else "D-pad: 8-way",
+                            icon = Icons.Default.SportsEsports,
+                        ) {
+                            fourWayDpad = !fourWayDpad
+                            com.winlator.inputcontrols.FourWayDpad.setEnabled(context, fourWayDpad)
+                            SnackbarManager.show(
+                                if (fourWayDpad) "The controller's D-pad sends one direction at a time."
+                                else "The controller's D-pad sends diagonals again.",
                             )
                         }
                         // With browser login on, this also signs out of the Battle.net page so another account

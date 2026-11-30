@@ -44,6 +44,7 @@ class PluviaApp : Application() {
 
         CrashHandler.initialize(this)
         PrefManager.init(this)
+        com.winlator.inputcontrols.FourWayDpad.load(this)
     }
 
     companion object {

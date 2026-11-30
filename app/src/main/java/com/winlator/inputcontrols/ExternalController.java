@@ -45,6 +45,8 @@ public class ExternalController {
     private byte triggerType = TRIGGER_IS_AXIS;
     private final ArrayList<ExternalControllerBinding> controllerBindings = new ArrayList<>();
     public final GamepadState state = new GamepadState();
+    // The D-pad directions the controller reports, before FourWayDpad decides which reach state.dpad.
+    private final boolean[] pressedDpad = new boolean[4];
     private boolean processTriggerButtonOnMotionEvent = true;
 
     public String getName() {
@@ -187,18 +189,11 @@ public class ExternalController {
         if (historyPos == -1 && !JoyConSupport.isJoyCon(event.getDevice())) {
             float axisX = getCenteredAxis(event, MotionEvent.AXIS_HAT_X, historyPos);
             float axisY = getCenteredAxis(event, MotionEvent.AXIS_HAT_Y, historyPos);
-            GamepadState gamepadState = this.state;
-            gamepadState.dpad[0] = axisY == -1.0f;
-            GamepadState gamepadState2 = this.state;
-            gamepadState2.dpad[1] = axisX == 1.0f;
-            GamepadState gamepadState3 = this.state;
-            gamepadState3.dpad[2] = axisY == 1.0f;
-            GamepadState gamepadState4 = this.state;
-            boolean[] zArr = gamepadState4.dpad;
-            if (axisX == -1.0f) {
-                z = true;
-            }
-            zArr[3] = z;
+            pressedDpad[0] = axisY == -1.0f;
+            pressedDpad[1] = axisX == 1.0f;
+            pressedDpad[2] = axisY == 1.0f;
+            pressedDpad[3] = axisX == -1.0f;
+            updateDpad();
         }
     }
 
@@ -291,36 +286,27 @@ public class ExternalController {
         }
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
-                GamepadState gamepadState = this.state;
-                gamepadState.dpad[0] = pressed;
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                GamepadState gamepadState2 = this.state;
-                boolean[] zArr = gamepadState2.dpad;
-                if (pressed) {
-                    z = true;
-                }
-                zArr[2] = z;
-                return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-                GamepadState gamepadState3 = this.state;
-                boolean[] zArr2 = gamepadState3.dpad;
-                if (pressed) {
-                    z = true;
-                }
-                zArr2[3] = z;
-                return true;
+                pressedDpad[0] = pressed;
+                break;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                GamepadState gamepadState4 = this.state;
-                boolean[] zArr3 = gamepadState4.dpad;
-                if (pressed) {
-                    z = true;
-                }
-                zArr3[1] = z;
-                return true;
+                pressedDpad[1] = pressed;
+                break;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                pressedDpad[2] = pressed;
+                break;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                pressedDpad[3] = pressed;
+                break;
             default:
                 return false;
         }
+        updateDpad();
+        return true;
+    }
+
+    private void updateDpad() {
+        boolean[] passed = FourWayDpad.filter(pressedDpad, state.dpad);
+        System.arraycopy(passed, 0, state.dpad, 0, 4);
     }
 
     public static ArrayList<ExternalController> getControllers() {
