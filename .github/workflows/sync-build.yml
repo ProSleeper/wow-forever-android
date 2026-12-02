@@ -208,8 +208,10 @@ jobs:
           open("notes.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
           PY
           cat notes.md
+          # This fork's own version (WfaVersion.kt) goes in the title only; the tag stays comparable for the updater.
+          wfa=$(sed -n 's/^const val WFA_VERSION = "\(.*\)"/\1/p' app/src/main/java/app/gamenative/ui/screen/wow/WfaVersion.kt)
           gh release create "v$VERSION" WoW-Forever.apk \
             --target "$FORK" \
-            --title "WoW Forever for Android v$VERSION" \
+            --title "WoW Forever for Android v$VERSION${wfa:+ (WFA $wfa)}" \
             --notes-file notes.md \
             --latest

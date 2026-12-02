@@ -561,11 +561,11 @@ fun WoWForeverScreen(
                         )
                         appUpdate?.let {
                             CheckItem(
-                                label = "App Build: v${BuildConfig.VERSION_NAME} (v${it.version} available)",
+                                label = "App Build: v${BuildConfig.VERSION_NAME} · WFA $WFA_VERSION (v${it.version} available)",
                                 ready = false,
                             )
                         } ?: CheckItem(
-                            label = "App Build: v${BuildConfig.VERSION_NAME}",
+                            label = "App Build: v${BuildConfig.VERSION_NAME} · WFA $WFA_VERSION",
                             ready = true,
                         )
                         versionStatus?.let { version ->
