@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VolumeUp
@@ -114,6 +115,8 @@ fun WoWForeverScreen(
     var fourWayDpad by remember { mutableStateOf(com.winlator.inputcontrols.FourWayDpad.enabled) }
     var gpuTiling by remember { mutableStateOf(GpuTiling.enabled(context)) }
     var wineEsync by remember { mutableStateOf(WineEsync.enabled(context)) }
+    var importedDrivers by remember { mutableStateOf(GpuDriver.imported(context, BUNDLED_DRIVERS)) }
+    var gpuDriver by remember { mutableStateOf(GpuDriver.selected(context, gpu.driver, BUNDLED_DRIVERS)) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
     var aspectMode by remember { mutableStateOf(AspectMode.current(context)) }
@@ -323,6 +326,33 @@ fun WoWForeverScreen(
                 Timber.e(e, "Add-on import failed")
                 if (e.isPermissionDenied()) denyStorageAccess()
                 errorMessage = "Add-on import failed: ${e.message}"
+            }
+        }
+    }
+
+    // An AdrenoTools driver zip (Qualcomm 842.x, a newer Turnip, ...). It is picked right away; see GpuDriver.
+    val driverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        errorMessage = null
+        scope.launch {
+            try {
+                val name = withContext(Dispatchers.IO) {
+                    val zip = File(context.cacheDir, "driver-import.zip")
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input -> zip.outputStream().use { input.copyTo(it) } }
+                            ?: throw IOException("Couldn't open the selected file")
+                        GpuDriver.import(zip, GpuDriver.driversDir(context), BUNDLED_DRIVERS)
+                    } finally {
+                        zip.delete()
+                    }
+                }
+                GpuDriver.select(context, name)
+                importedDrivers = GpuDriver.imported(context, BUNDLED_DRIVERS)
+                gpuDriver = name
+                SnackbarManager.show("Installed driver $name. It is used from the next launch; pick Default to go back.")
+            } catch (e: Exception) {
+                Timber.e(e, "Driver import failed")
+                errorMessage = "Driver import failed: ${e.message}"
             }
         }
     }
@@ -600,6 +630,17 @@ fun WoWForeverScreen(
                             RenderResolution.save(context, it)
                             resolution = it
                         }
+                        OptionMenu(
+                            "Driver: ${if (gpuDriver == gpu.driver) "Default" else gpuDriver}",
+                            Icons.Default.Memory,
+                            listOf(gpu.driver) + importedDrivers,
+                            gpuDriver,
+                            { if (it == gpu.driver) "Default (${gpu.driver})" else it },
+                            !isLaunching,
+                        ) {
+                            GpuDriver.select(context, it.takeIf { d -> d != gpu.driver })
+                            gpuDriver = it
+                        }
                         OptionMenu("Aspect: ${aspectMode.label}", Icons.Default.AspectRatio, AspectMode.entries, aspectMode, { it.label }, !isLaunching) {
                             AspectMode.save(context, it)
                             aspectMode = it
@@ -735,6 +776,9 @@ fun WoWForeverScreen(
                             // Some file managers label zips as generic binary files, so both types are offered.
                             LinkButton("Add-on", Icons.Default.Extension, enabled = !isLaunching && !isUpdating) {
                                 addonPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                            }
+                            LinkButton("Import driver", Icons.Default.Memory, enabled = !isLaunching) {
+                                driverPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                             }
                         }
                         LinkButton(
@@ -1092,8 +1136,9 @@ enum class GameRegion(val label: String) {
 
 /** The 16:9 render budget, before it's reshaped to the window's aspect ratio. Defaults to the GPU profile's size. */
 enum class RenderResolution(val size: String, val label: String) {
-    // 540p to 640p: below the Adreno 8xx default, for a GPU that is full in the field (user request, 2026-12-02).
-    P540("960x540", "540p"), P576("1024x576", "576p"), P640("1138x640", "640p"),
+    // 540p: below the Adreno 8xx default, for a GPU that is full in the field. Finer steps were judged not worth it
+    // (user request, 2026-12-02).
+    P540("960x540", "540p"),
     HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
 
     companion object {
@@ -1298,6 +1343,7 @@ private fun Throwable.isPermissionDenied() =
 
 private const val DEFAULT_DRIVER = "Turnip-WoW-scheduler-test"
 private const val ADRENO_8XX_DRIVER = "Turnip-V32-RP6sched"
+private val BUNDLED_DRIVERS = setOf(DEFAULT_DRIVER, ADRENO_8XX_DRIVER)
 private const val PROTON_VERSION = "proton-11.0-90624-arm64ec"
 private const val DXVK_VERSION = "2.4.1-wow-aarch64-test"
 
@@ -1371,8 +1417,9 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
     onStatus("Configuring ${gpu.label} container...")
     val containerManager = ContainerManager(context)
     val tuDebug = GpuTiling.tuDebug(gpu.tuDebug, GpuTiling.enabled(context))
+    val driver = GpuDriver.selected(context, gpu.driver, BUNDLED_DRIVERS)
     val esync = WineEsync.envValue(WineEsync.enabled(context))
-    val config = containerConfig(gameRoot, gpu, tuDebug, esync, screenSize, WowMachineIdentity.load(context), MotionTapSound.audioDriver(context))
+    val config = containerConfig(gameRoot, driver, tuDebug, esync, screenSize, WowMachineIdentity.load(context), MotionTapSound.audioDriver(context))
     val container = containerManager.getContainerById(CONTAINER_ID)
     if (container == null) {
         onStatus("Creating prefix environment (first boot)...")
@@ -1395,7 +1442,7 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
     return CONTAINER_ID
 }
 
-private fun containerConfig(gameRoot: File, gpu: GpuProfile, tuDebug: String, esync: String, screenSize: String, identity: WowMachineIdentity, audioDriver: String): JSONObject {
+private fun containerConfig(gameRoot: File, driver: String, tuDebug: String, esync: String, screenSize: String, identity: WowMachineIdentity, audioDriver: String): JSONObject {
     val samsungEnv = if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) " FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1" else ""
     val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=$esync MESA_VK_WSI_PRESENT_MODE=mailbox TU_DEBUG=$tuDebug VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144 ${WowMachineIdentity.HOSTNAME_ENV}=${identity.computerName}$samsungEnv"
     return JSONObject().apply {
@@ -1404,8 +1451,8 @@ private fun containerConfig(gameRoot: File, gpu: GpuProfile, tuDebug: String, es
         put("screenSize", screenSize)
         put("envVars", envVars)
         put("graphicsDriver", "Wrapper")
-        put("graphicsDriverVersion", gpu.driver)
-        put("graphicsDriverConfig", "version=${gpu.driver},adrenotoolsTurnip=1,resourceType=buffer,bcnEmulation=auto,quality=high")
+        put("graphicsDriverVersion", driver)
+        put("graphicsDriverConfig", "version=$driver,adrenotoolsTurnip=1,resourceType=buffer,bcnEmulation=auto,quality=high")
         put("displayRenderer", "vulkan")
         put("dxwrapper", "dxvk-$DXVK_VERSION-1")
         put("dxwrapperConfig", "version=$DXVK_VERSION-1")

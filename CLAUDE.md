@@ -200,8 +200,8 @@
   평균), 30 FPS 미만 비율, 평균 사용률, 최고 온도, 5분 단위 표. 1 FPS 미만 초(로딩, 백그라운드)는 FPS 계산에서 뺀다.
   요약은 1분마다와 종료 때 다시 쓰므로 앱을 쓸어서 꺼도 남는다. 최근 30개 세션만 남긴다.
   비교할 때는 같은 장소·같은 FPS 제한으로 몇 분씩 돌려 summary를 나란히 보면 된다.
-- **낮은 해상도**: 런처 Resolution에 540p(960x540)·576p(1024x576)·640p(1138x640)를 추가했다(사용자 요청 3번).
-  화면 비율에 맞춰 같은 픽셀 수로 바뀌는 건 기존과 같다.
+- **낮은 해상도**: 런처 Resolution에 540p(960x540)를 추가했다(사용자 요청 3번). 576p·640p도 넣었다가 사용자가
+  너무 잘게 나눈 건 의미 없다고 해서 뺐다. 화면 비율에 맞춰 같은 픽셀 수로 바뀌는 건 기존과 같다.
 - **Wine esync**(`WineEsync.kt`): 런처 링크 줄 "Wine sync: default / esync". 켜면 `WINEESYNC=1`. 기본은 원작대로 꺼짐.
   CPU 병목(대도시 등)용. 멈춤이 생기면 끄면 된다.
 - **새 그래픽 드라이버**: 지금 드라이버(`Turnip-V32-RP6sched`)는 whitebelyash gen8 브랜치의 최신 커밋(`9c7e022`,
@@ -209,6 +209,18 @@
   패치 없는 V32는 월드 셰이더에서 멈추고, 당시 Mesa main과 GameNative Gen8 V34는 840에서 화면 깨짐·실패.
   whitebelyash 노트는 8xx에서 GMEM이 불안정하다고 한다(그래서 원작이 sysmem 강제). 더 새 드라이버는
   Mesa main 기반(Banners-Turnip 자동 빌드 등)뿐이다.
+- **드라이버 가져오기**(`GpuDriver.kt`): 퀄컴 공식 드라이버(842.x)는 다른 기기·GameHub에서 추출한 비공개 파일이라
+  앱에 넣어 배포할 수 없다. 그래서 사용자가 직접 받은 AdrenoTools zip을 런처 "Import driver"로 넣고 "Driver:" 메뉴에서
+  고른다(Default = 런처 자체 드라이버). zip 안 meta.json 옆 파일들을 이름만으로 `files/contents/adrenotools/<meta의
+  name>`에 풀고, 같은 이름이면 교체한다(런처 자체 드라이버 이름은 거부). 다음 실행부터 적용, 성능 기록 맨 위에
+  드라이버 이름이 남는다. 2026-12-02에 zip 목록을 확인한(내려받지 않고 목차만 읽음) 주소, 셋 다 형식이 맞음:
+  - 퀄컴 842.6: https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/v842.6/8Elite2-842.6.zip
+    (이름 "Qualcomm Adreno 842.6", 라이브러리 vulkan.ad07xx.so, minApi 35)
+  - 퀄컴 842.8: https://github.com/zoerakk/qualcomm-adreno-driver/releases/download/842.8/adreno-driver-842.8.zip
+    (이름 "Qualcomm Adreno 842.8", vulkan.adreno.so)
+  - Turnip 최신(Mesa main 12/1, 와우용 스케줄러 패치 없음): https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261201/Turnip-v27.0.0-20261201-A8xx.zip
+    (이름 "Mesa Turnip v27.0.0-20261201-A8xx", libvulkan_freedreno.so)
+  사용자가 이걸로도 안 되면 Mesa main + 와우용 패치 직접 빌드(CI)를 다음 후보로 남겨 둠.
 
 ## 현재 상태
 
@@ -239,7 +251,8 @@
   FPS·화면 깨짐 비교는 아직이다.
 - 2026-12-02: 게임마다 성능을 파일로 남기는 기록을 추가했다(위 "성능 개선"). 단위 테스트와 컴파일까지만
   확인했고, 폰에서 파일이 실제로 생기는지는 아직이다.
-- 2026-12-02: 540p·576p·640p 해상도와 Wine esync 켜기·끄기를 추가했다. 컴파일까지만 확인했다.
+- 2026-12-02: 540p 해상도와 Wine esync 켜기·끄기, 드라이버 가져오기·선택을 추가했다. 단위 테스트와 컴파일까지만
+  확인했고, 폰에서 가져온 드라이버로 와우가 도는지는 아직이다.
 
 ## 남은 일
 
