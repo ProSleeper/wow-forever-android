@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
@@ -110,6 +111,7 @@ fun WoWForeverScreen(
     var browserLogin by remember { mutableStateOf(BattleNetBrowserLogin.enabled(context)) }
     var motionTapSound by remember { mutableStateOf(MotionTapSound.enabled(context)) }
     var fourWayDpad by remember { mutableStateOf(com.winlator.inputcontrols.FourWayDpad.enabled) }
+    var gpuTiling by remember { mutableStateOf(GpuTiling.enabled(context)) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
     var aspectMode by remember { mutableStateOf(AspectMode.current(context)) }
@@ -769,6 +771,20 @@ fun WoWForeverScreen(
                                 else "The controller's D-pad sends diagonals again.",
                             )
                         }
+                        // Only shown where the launcher holds the GPU to sysmem (Adreno 8xx); see GpuTiling.
+                        if (GpuTiling.appliesTo(gpu.tuDebug)) {
+                            LinkButton(
+                                text = if (gpuTiling) "GPU: Fast (test)" else "GPU: Safe",
+                                icon = Icons.Default.Speed,
+                            ) {
+                                gpuTiling = !gpuTiling
+                                GpuTiling.setEnabled(context, gpuTiling)
+                                SnackbarManager.show(
+                                    if (gpuTiling) "From the next launch the GPU draws in tiles. Switch back if the screen glitches."
+                                    else "From the next launch the GPU draws the safe way again.",
+                                )
+                            }
+                        }
                         // With browser login on, this also signs out of the Battle.net page so another account
                         // can sign in next time.
                         if (hasSavedLogin || browserLogin) {
@@ -1338,7 +1354,8 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
 
     onStatus("Configuring ${gpu.label} container...")
     val containerManager = ContainerManager(context)
-    val config = containerConfig(gameRoot, gpu, screenSize, WowMachineIdentity.load(context), MotionTapSound.audioDriver(context))
+    val tuDebug = GpuTiling.tuDebug(gpu.tuDebug, GpuTiling.enabled(context))
+    val config = containerConfig(gameRoot, gpu, tuDebug, screenSize, WowMachineIdentity.load(context), MotionTapSound.audioDriver(context))
     val container = containerManager.getContainerById(CONTAINER_ID)
     if (container == null) {
         onStatus("Creating prefix environment (first boot)...")
@@ -1361,9 +1378,9 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
     return CONTAINER_ID
 }
 
-private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String, identity: WowMachineIdentity, audioDriver: String): JSONObject {
+private fun containerConfig(gameRoot: File, gpu: GpuProfile, tuDebug: String, screenSize: String, identity: WowMachineIdentity, audioDriver: String): JSONObject {
     val samsungEnv = if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) " FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1" else ""
-    val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=0 MESA_VK_WSI_PRESENT_MODE=mailbox TU_DEBUG=${gpu.tuDebug} VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144 ${WowMachineIdentity.HOSTNAME_ENV}=${identity.computerName}$samsungEnv"
+    val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=0 MESA_VK_WSI_PRESENT_MODE=mailbox TU_DEBUG=$tuDebug VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144 ${WowMachineIdentity.HOSTNAME_ENV}=${identity.computerName}$samsungEnv"
     return JSONObject().apply {
         put("id", CONTAINER_ID)
         put("name", "WoW Forever")
