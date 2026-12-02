@@ -2567,6 +2567,8 @@ fun XServerScreen(
                         "app" to "${BuildConfig.VERSION_NAME} (WFA $WFA_VERSION)",
                         "gpu mode" to if ("sysmem" in tuDebug.split(',')) "Safe" else "Fast (test) or default",
                         "TU_DEBUG" to tuDebug,
+                        "WINEESYNC" to (Regex("WINEESYNC=(\\S*)").find(container.envVars)?.groupValues?.get(1) ?: "?"),
+                        "graphics driver" to container.graphicsDriverVersion,
                         "resolution" to container.screenSize,
                     ),
                 )
