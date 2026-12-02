@@ -172,6 +172,19 @@ public class WinHandler {
         }
     }
 
+    // Keeps Player 1 plugged in, with nothing pressed, while the on-screen pad is put away for touchscreen mode.
+    // Unplugging it there and plugging it back in on return sometimes left the game ignoring the pad until the
+    // next swap (2026-12-02), so the swap never unplugs it.
+    private volatile boolean virtualGamepadParked;
+
+    public boolean isVirtualGamepadInUse() {
+        return isVirtualGamepadActive();
+    }
+
+    public void setVirtualGamepadParked(boolean parked) {
+        virtualGamepadParked = parked;
+    }
+
     public void refreshControllerMappings() {
         refreshControllerMappings(false);
     }
@@ -197,7 +210,16 @@ public class WinHandler {
         } else {
             Log.i(TAG, "Player 1 has no assigned connected controller");
         }
-        setGamepadSlotConnected(0, currentController != null || isVirtualGamepadActive());
+        if (isVirtualGamepadActive()) {
+            virtualGamepadParked = false; // back on screen: it is plugged in for real again
+        }
+        boolean onlyParked = currentController == null && !isVirtualGamepadActive() && virtualGamepadParked;
+        setGamepadSlotConnected(0, currentController != null || isVirtualGamepadActive() || virtualGamepadParked);
+        if (onlyParked && gamepadBuffer != null) {
+            // Let go of whatever the on-screen pad was holding when it was put away.
+            writeNeutralGamepadState(gamepadBuffer);
+            notifyStateChanged(0);
+        }
         // Initialize Extra Players (2, 3, 4)
         for (int i = 0; i < extraControllers.length; i++) {
             // Player 2 is slot 1, which corresponds to extraControllers[0]
@@ -265,7 +287,7 @@ public class WinHandler {
     }
 
     private boolean isVirtualGamepadSlot(int slot) {
-        return slot == 0 && isVirtualGamepadActive();
+        return slot == 0 && (isVirtualGamepadActive() || virtualGamepadParked);
     }
 
     private boolean isVirtualGamepadActive() {

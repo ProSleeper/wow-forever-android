@@ -1284,6 +1284,10 @@ fun XServerScreen(
 
                     // Hide on-screen controls (mirrors startup priority logic)
                     if (areControlsVisible) {
+                        // Leave the on-screen pad plugged in so the game still has it on the way back.
+                        PluviaApp.xServerView?.getxServer()?.winHandler?.let {
+                            it.setVirtualGamepadParked(it.isVirtualGamepadInUse())
+                        }
                         hideInputControls()
                         areControlsVisible = false
                     }
