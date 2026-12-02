@@ -108,6 +108,8 @@ import app.gamenative.ui.data.PerformanceHudConfig
 import app.gamenative.ui.data.PerformanceHudSize
 import app.gamenative.ui.data.XServerState
 import app.gamenative.GameSessionService
+import app.gamenative.ui.screen.wow.PerfLog
+import app.gamenative.ui.screen.wow.WFA_VERSION
 import app.gamenative.ui.screen.wow.WowMachineIdentity
 import app.gamenative.ui.widget.PerformanceHudView
 import app.gamenative.utils.AssetUtils
@@ -2553,6 +2555,22 @@ fun XServerScreen(
             frameRating = FrameRating(context)
             frameRating?.setVisibility(View.GONE)
             xServerView.renderer.setFrameRating(frameRating)
+            // Every session's FPS, GPU use and temperatures go to Download/WoW Forever perf/ (see PerfLog).
+            frameRating?.let { rating ->
+                val tuDebug = Regex("TU_DEBUG=(\\S*)").find(container.envVars)?.groupValues?.get(1).orEmpty()
+                PerfLog.start(
+                    context = context,
+                    fps = { rating.currentFPS },
+                    fpsLimit = { effectiveFpsLimit() },
+                    settings = listOf(
+                        "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
+                        "app" to "${BuildConfig.VERSION_NAME} (WFA $WFA_VERSION)",
+                        "gpu mode" to if ("sysmem" in tuDebug.split(',')) "Safe" else "Fast (test) or default",
+                        "TU_DEBUG" to tuDebug,
+                        "resolution" to container.screenSize,
+                    ),
+                )
+            }
 
             if (isPerformanceHudEnabled) {
                 frameLayout.post {
@@ -3971,6 +3989,7 @@ private fun exit(
         Timber.i("Exit already in progress, ignoring duplicate request")
         return
     }
+    PerfLog.stop()
 
     // Store session data in container metadata
     frameRating?.let { rating ->
