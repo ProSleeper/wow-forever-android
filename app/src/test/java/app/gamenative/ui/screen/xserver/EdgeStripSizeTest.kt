@@ -22,4 +22,21 @@ class EdgeStripSizeTest {
         assertEquals(MAX_EDGE_DP.toFloat(), edgeStripDp(999, 32f), 0f)
         assertEquals(0f, edgeStripDp(-5, 32f), 0f)
     }
+
+    @Test
+    fun moving_keepsTheWidth_andStopsAtTheScreenSides() {
+        assertEquals(0.3f to 0.7f, moveSpan(0.2f, 0.6f, 0.1f).round())
+        assertEquals(0.6f to 1f, moveSpan(0.2f, 0.6f, 0.9f).round())
+        assertEquals(0f to 0.4f, moveSpan(0.2f, 0.6f, -0.9f).round())
+    }
+
+    @Test
+    fun stretching_neverLeavesTheScreen_orGoesNarrowerThanTheMinimum() {
+        assertEquals(0f, stretchLeft(0.2f, 0.6f, -0.5f), 1e-4f)
+        assertEquals(0.5f, stretchLeft(0.2f, 0.6f, 0.9f), 1e-4f)
+        assertEquals(1f, stretchRight(0.2f, 0.6f, 0.9f), 1e-4f)
+        assertEquals(0.3f, stretchRight(0.2f, 0.6f, -0.9f), 1e-4f)
+    }
+
+    private fun Pair<Float, Float>.round() = (Math.round(first * 1000) / 1000f) to (Math.round(second * 1000) / 1000f)
 }

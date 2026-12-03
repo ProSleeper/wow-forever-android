@@ -2753,8 +2753,6 @@ fun XServerScreen(
         if (showTouchButtons) {
             EdgeGuardButton(edgeGuard)
         }
-        // Opened by a long press on the lock button; over the game so the tinted strips show around it.
-        EdgeGuardPanel(edgeGuard)
         // Shown whenever the side menu is, so that it can always switch back, even with the controller put away.
         if (!isEditMode && !showQuickMenu) {
             ControlModeButton(
@@ -2768,6 +2766,9 @@ fun XServerScreen(
                 },
             )
         }
+        // Placing the edge guard strips, opened by a long press on the lock button: over every button, so its handles
+        // can always be reached.
+        EdgeGuardPanel(edgeGuard)
 
         QuickMenu(
             isVisible = showQuickMenu,
