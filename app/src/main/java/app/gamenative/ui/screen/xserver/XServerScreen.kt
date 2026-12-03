@@ -2632,7 +2632,7 @@ fun XServerScreen(
         }
 
         // Over the game but under every button drawn on it, so those stay usable all the way to the edge.
-        EdgeSwipeGuard(enabled = edgeGuard.enabled)
+        EdgeSwipeGuard(edgeGuard)
 
         // Click highlight overlay (gesture overhaul)
         if (currentGestureConfig.showClickHighlight && clickHighlightPoints.isNotEmpty()) {
@@ -2753,6 +2753,8 @@ fun XServerScreen(
         if (showTouchButtons) {
             EdgeGuardButton(edgeGuard)
         }
+        // Opened by a long press on the lock button; over the game so the tinted strips show around it.
+        EdgeGuardPanel(edgeGuard)
         // Shown whenever the side menu is, so that it can always switch back, even with the controller put away.
         if (!isEditMode && !showQuickMenu) {
             ControlModeButton(
