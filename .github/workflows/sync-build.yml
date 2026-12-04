@@ -1,6 +1,6 @@
 # Keeps this fork's builds in step with the original project and publishes them ready to install.
 #
-# Every two hours, and whenever something is pushed here, it merges the original's main branch into this fork's, and if
+# Twice a day, and whenever something is pushed here, it merges the original's main branch into this fork's, and if
 # that differs from what the latest release was built from, it builds the APK, signs it and publishes it as a release.
 # The app looks for updates in this fork's releases, so a phone picks the new build up by itself.
 #
@@ -16,7 +16,11 @@ name: Sync with upstream and build
 
 on:
   schedule:
-    - cron: "17 */2 * * *"
+    # Twice a day, timed to the original's author, who is on US Eastern time and commits in two stretches: late at
+    # night until about 2-3 am, and in the morning until about 10 am. 08:17 and 15:17 UTC are 3:17 am and 10:17 am
+    # Eastern in winter (an hour later in summer), 17:17 and 00:17 in Korea. It used to run every two hours, until
+    # GitHub disabled this fork's workflows in December 2026 to cut down on wasted runs.
+    - cron: "17 8,15 * * *"
   push:
     branches: [main]
     paths-ignore: [CLAUDE.md]
