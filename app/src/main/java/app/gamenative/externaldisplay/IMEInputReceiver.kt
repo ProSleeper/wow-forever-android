@@ -72,9 +72,6 @@ class IMEInputReceiver(
 
     private var imeSessionActive = false
 
-    // Whether the keyboard was brought up for chat, which keeps the game's chat box open for as long as it's up.
-    private var chatting = false
-
     // The line the keyboard is editing, and the keystrokes that keep the game's text field in step with it.
     private val line = SpannableStringBuilder()
     private val mirror = ImeTextMirror(
@@ -205,28 +202,6 @@ class IMEInputReceiver(
         mirror.sync(line)
         sendKey(key)
         startNewLine()
-        // Sending a chat line closes the chat box, and the next one needs it open again. The game has to finish with
-        // the first Enter before the second one means "open".
-        if (chatting && key == ENTER) {
-            sendKey(PAUSE)
-            openChatBox()
-        }
-    }
-
-    private fun openChatBox() {
-        sendKey(ENTER)
-    }
-
-    /**
-     * Closes the chat box that [openChat] kept open: deletes what wasn't sent, then Enter on the empty box closes it
-     * without sending anything. Escape would do it in one key, but it opens the game menu whenever no box is open.
-     */
-    private fun closeChatBox() {
-        if (!chatting) return
-        chatting = false
-        mirror.sync("")
-        sendKey(PAUSE)
-        sendKey(ENTER)
     }
 
     private fun startNewLine() {
@@ -406,15 +381,6 @@ class IMEInputReceiver(
         }
     }
 
-    /** Shows the keyboard with the game's chat box open, and keeps the box open until the keyboard is put away. */
-    fun openChat() {
-        showKeyboard()
-        post {
-            chatting = true
-            openChatBox()
-        }
-    }
-
     fun hideKeyboard() {
         post {
             inputMethodManager()?.hideSoftInputFromWindow(windowToken, 0)
@@ -422,7 +388,6 @@ class IMEInputReceiver(
             imeSessionActive = false
             isFocusable = false
             isFocusableInTouchMode = false
-            closeChatBox()
             clearLine()
             Timber.d("IMEInputReceiver: Requested to hide keyboard")
         }
@@ -430,9 +395,6 @@ class IMEInputReceiver(
 
     /** For a keyboard that was put away with its own hide key: the line it was editing is over. */
     fun onKeyboardGone() {
-        post {
-            closeChatBox()
-            clearLine()
-        }
+        post { clearLine() }
     }
 }
