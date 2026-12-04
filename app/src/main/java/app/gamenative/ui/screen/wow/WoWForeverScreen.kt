@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VolumeUp
@@ -113,6 +114,7 @@ fun WoWForeverScreen(
     var browserLogin by remember { mutableStateOf(BattleNetBrowserLogin.enabled(context)) }
     var motionTapSound by remember { mutableStateOf(MotionTapSound.enabled(context)) }
     var fourWayDpad by remember { mutableStateOf(com.winlator.inputcontrols.FourWayDpad.enabled) }
+    var padColors by remember { mutableStateOf(com.winlator.inputcontrols.PadColors.enabled) }
     var gpuTiling by remember { mutableStateOf(GpuTiling.enabled(context)) }
     var wineEsync by remember { mutableStateOf(WineEsync.enabled(context)) }
     var importedDrivers by remember { mutableStateOf(GpuDriver.imported(context, BUNDLED_DRIVERS)) }
@@ -815,6 +817,18 @@ fun WoWForeverScreen(
                             SnackbarManager.show(
                                 if (fourWayDpad) "The controller's D-pad sends one direction at a time."
                                 else "The controller's D-pad sends diagonals again.",
+                            )
+                        }
+                        // Tells the on-screen D-pad and A/B/X/Y apart by colour; see PadColors.
+                        LinkButton(
+                            text = if (padColors) "Pad colors: On" else "Pad colors: Off",
+                            icon = Icons.Default.Palette,
+                        ) {
+                            padColors = !padColors
+                            com.winlator.inputcontrols.PadColors.setEnabled(context, padColors)
+                            SnackbarManager.show(
+                                if (padColors) "On-screen D-pad in blue and A/B/X/Y in orange, bolder while LT or RT is held."
+                                else "On-screen buttons back to the profile's own colours.",
                             )
                         }
                         // Only shown where the launcher holds the GPU to sysmem (Adreno 8xx); see GpuTiling.
