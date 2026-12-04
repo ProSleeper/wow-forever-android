@@ -834,21 +834,12 @@ public class ControlElement {
         int activeColor = editSelected ? getEditorSelectionDrawColor() : getAppearanceDrawColor(true);
         boolean runtimeSelected = (selected || gyroActive) && !editSelected;
         if (runtimeSelected) activeColor = getRuntimeSelectedDrawColor();
-        // The D-pad and A/B/X/Y in their own colours, bolder while LT or RT is held (see PadColors).
-        int padGroup = inputControlsView.isEditMode() ? PadColors.NONE : PadColors.groupOf(type, getBindingAt(0));
-        boolean triggerHeld = false;
-        if (padGroup != PadColors.NONE) {
-            ControlsProfile padProfile = inputControlsView.getProfile();
-            GamepadState padState = padProfile != null ? padProfile.getGamepadState() : null;
-            triggerHeld = padState != null && (padState.triggerL > 0 || padState.triggerR > 0);
-            normalColor = PadColors.color(padGroup, normalColor, triggerHeld);
-        }
         int primaryColor = active ? activeColor : normalColor;
         int contentColor = runtimeSelected && !buttonActiveColorCustom ? normalColor : primaryColor;
 
         paint.setColor(primaryColor);
         paint.setStyle(Paint.Style.STROKE);
-        float strokeWidth = snappingSize * 0.25f * buttonStrokeScale * (triggerHeld ? PadColors.HIGHLIGHT_STROKE : 1f);
+        float strokeWidth = snappingSize * 0.25f * buttonStrokeScale;
         paint.setStrokeWidth(strokeWidth);
         Rect boundingBox = getBoundingBox();
 
