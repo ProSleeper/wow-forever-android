@@ -316,6 +316,11 @@
     그대로 두었다. 사용자 요청: 브라우저 로그인으로 계정 지정이 되면 Config.wtf의 accountList를 쓰는 예전 방식
     (`GameAccount.valueFor`/`markChosen`, `ensureGameConfig`의 accountList 줄)은 지운다. 메뉴는 브라우저 로그인용으로
     남긴다. 계정 이름이 `bbb` 같은 이름인지 `WoW2` 같은 번호인지는 시험으로 확인할 것.
+  - v2.4.9.79 시험: 도우미가 드디어 실행되어 배틀넷 로그인·게임 세션 발급까지 됐다(ARM64 수정 효과 확인). 그런데
+    3번 모두 "stopped at step 11"(레지스트리 단계)에서 멈췄다. 첫 번째는 "signing in with the game account" 뒤에,
+    나머지 둘은 그 줄 없이 멈췄다. Reg* 함수는 오류를 반환값으로만 주므로 로그의 Windows error(183/0)는 의미가
+    없다. 그래서 단계 11의 레지스트리 호출마다 상태 코드를 로그에 남기게 하고(`registry_ok`, `delete_status`),
+    GAME_ACCOUNT 쓰기가 실패해도 지우고 계속 진행하게 했다(로그인이 계정 지정보다 우선). 다음 로그로 원인 확인할 것.
 - 2026-12-07: 빌드 #74가 원작 합치기 단계에서 충돌로 실패했다. 원작(2.4.9-rc1, 대만 포털 수정 `portalFor`, 패드 사용 중
   커서 숨기기 등)을 손으로 합쳤다. 충돌은 `ensureGameConfig`의 forced 줄 하나뿐이었고, 원작의 `portalFor`와 우리의
   게임 계정(accountList)을 둘 다 살렸다. Windows에서는 `com.winlator`의 심볼릭 링크·경로(`:`) 관련 테스트 10개가 환경

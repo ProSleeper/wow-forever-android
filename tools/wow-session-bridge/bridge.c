@@ -142,14 +142,35 @@ static int make_proof(const char *domain, const BYTE nonce[BRIDGE_NONCE_SIZE], B
  * skips its own account list (WFA, 2026-12-07). With none picked the value is removed, as before. */
 static int set_game_account(HKEY key, const char *account) {
     WCHAR name[BRIDGE_ACCOUNT_LIMIT + 1];
-    if (!account[0]) {
-        LONG result = RegDeleteValueA(key, "GAME_ACCOUNT");
-        return result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND;
+    if (account[0]) {
+        int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, account, -1, name, BRIDGE_ACCOUNT_LIMIT + 1);
+        LONG status = length > 1
+            ? RegSetValueExW(key, L"GAME_ACCOUNT", 0, REG_SZ, (const BYTE *)name, (DWORD)(length * sizeof(WCHAR)))
+            : ERROR_INVALID_DATA;
+        if (status == ERROR_SUCCESS) {
+            diag("signing in with the game account picked in the app");
+            return 1;
+        }
+        /* Signing in matters more than skipping WoW's account list, so carry on without the pick. */
+        diag("could not set the picked game account (registry status %ld); WoW will ask", (long)status);
     }
-    int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, account, -1, name, BRIDGE_ACCOUNT_LIMIT + 1);
-    if (length <= 1) return 0;
-    diag("signing in with the game account picked in the app");
-    return !RegSetValueExW(key, L"GAME_ACCOUNT", 0, REG_SZ, (const BYTE *)name, (DWORD)(length * sizeof(WCHAR)));
+    LONG result = RegDeleteValueA(key, "GAME_ACCOUNT");
+    if (result != ERROR_SUCCESS && result != ERROR_FILE_NOT_FOUND)
+        diag("could not clear GAME_ACCOUNT (registry status %ld)", (long)result);
+    return result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND;
+}
+
+/* A registry call's status for the diagnostics: Reg* functions return their error rather than setting the thread's
+ * last error, so "stopped at step 11" alone couldn't tell which call failed (WFA, 2026-12-07). */
+static int registry_ok(const char *what, LONG status) {
+    if (status != ERROR_SUCCESS) diag("registry: %s failed (status %ld)", what, (long)status);
+    return status == ERROR_SUCCESS;
+}
+
+/* Deleting a value that isn't there counts as done. */
+static LONG delete_status(HKEY key, const char *name) {
+    LONG status = RegDeleteValueA(key, name);
+    return status == ERROR_FILE_NOT_FOUND ? ERROR_SUCCESS : status;
 }
 
 static int remove_value(HKEY key, const char *name) {
@@ -289,22 +310,24 @@ int wmain(int argc, WCHAR **argv) {
                            CRYPTPROTECT_UI_FORBIDDEN, &protected_token)) goto done;
     SecureZeroMemory(token, sizeof(token));
     result = 11;
-    if (RegCreateKeyExA(HKEY_CURRENT_USER,
+    if (!registry_ok("opening Launch Options", RegCreateKeyExA(HKEY_CURRENT_USER,
         "Software\\Blizzard Entertainment\\Battle.net\\Launch Options\\WoW", 0, NULL,
-        0, KEY_QUERY_VALUE | KEY_SET_VALUE, NULL, &key, NULL)) goto done;
-    if (RegSetValueExA(key, "WEB_TOKEN", 0, REG_BINARY,
-                       protected_token.pbData, protected_token.cbData)) goto done;
+        0, KEY_QUERY_VALUE | KEY_SET_VALUE, NULL, &key, NULL))) goto done;
+    if (!registry_ok("WEB_TOKEN", RegSetValueExA(key, "WEB_TOKEN", 0, REG_BINARY,
+                       protected_token.pbData, protected_token.cbData))) goto done;
     owns_token = 1;
     SecureZeroMemory(protected_token.pbData, protected_token.cbData);
     LocalFree(protected_token.pbData);
     protected_token.pbData = NULL;
     char timestamp[32];
     time_t now = time(NULL);
-    if (now < 0) goto done;
+    if (now < 0) { diag("the clock gave no time"); goto done; }
     snprintf(timestamp, sizeof(timestamp), "%lld", (long long)now);
-    if (RegSetValueExA(key, "ACCOUNT_TS", 0, REG_SZ,
-                       (BYTE *)timestamp, (DWORD)strlen(timestamp) + 1) ||
-        !set_game_account(key, account) || !remove_value(key, "REGION") || RegFlushKey(key)) goto done;
+    if (!registry_ok("ACCOUNT_TS", RegSetValueExA(key, "ACCOUNT_TS", 0, REG_SZ,
+                       (BYTE *)timestamp, (DWORD)strlen(timestamp) + 1)) ||
+        !set_game_account(key, account) ||
+        !registry_ok("clearing REGION", delete_status(key, "REGION")) ||
+        !registry_ok("flushing Launch Options", RegFlushKey(key))) goto done;
 
     result = 12;
     STARTUPINFOW startup = {.cb = sizeof(startup)};
