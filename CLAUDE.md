@@ -155,8 +155,6 @@
 - 주 실행 버튼(PLAY WORLD OF WARCRAFT, 설치·업데이트·권한 버튼)과 진행 표시는 제목 바로 아래, ENVIRONMENT
   READINESS 카드 위에 둔다. 원래는 맨 아래라 매번 스크롤해야 해서 사용자 요청(2026-11-25)으로 옮겼다.
   Refresh·Location·로그인 같은 링크 줄은 그대로 맨 아래에 있다. 실행·업데이트 중에는 맨 위로 스크롤한다.
-- 제목 아래 "Snapdragon 8 Elite / Adreno 8xx Edition" 줄 끝에 "/ v앱버전"(`BuildConfig.VERSION_NAME`)을 붙였다
-  (2026-12-07 사용자 요청). 사용자가 보내는 캡처만으로 어느 빌드인지 바로 알 수 있게 하려는 것.
 
 ## 실물 컨트롤러 십자키 4방향 모드
 

@@ -489,8 +489,7 @@ fun WoWForeverScreen(
                     color = WowGold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                // The app version up here too, so a screenshot shows which build is running.
-                Text(text = "${gpu.edition} Edition / v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = WowSubtle)
+                Text(text = "${gpu.edition} Edition", fontSize = 11.sp, color = WowSubtle)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
