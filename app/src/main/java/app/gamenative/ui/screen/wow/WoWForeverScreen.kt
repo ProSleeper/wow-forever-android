@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VolumeUp
@@ -117,6 +118,9 @@ fun WoWForeverScreen(
     var wineEsync by remember { mutableStateOf(WineEsync.enabled(context)) }
     var importedDrivers by remember { mutableStateOf(GpuDriver.imported(context, BUNDLED_DRIVERS)) }
     var gpuDriver by remember { mutableStateOf(GpuDriver.selected(context, gpu.driver, BUNDLED_DRIVERS)) }
+    // WoW lists the game accounts in Config.wtf after the first login, and may add one at any login.
+    val gameAccounts = remember(gamePath, files, isLaunching) { GameAccount.listed(File(gamePath)) }
+    var gameAccount by remember { mutableStateOf(GameAccount.saved(context)) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
     var aspectMode by remember { mutableStateOf(AspectMode.current(context)) }
@@ -640,6 +644,24 @@ fun WoWForeverScreen(
                         ) {
                             GpuDriver.select(context, it.takeIf { d -> d != gpu.driver })
                             gpuDriver = it
+                        }
+                        // Only worth a menu with more than one game account on the Battle.net login.
+                        if (gameAccounts.size > 1) {
+                            OptionMenu(
+                                "Game account: ${gameAccount ?: "Auto"}",
+                                Icons.Default.Person,
+                                listOf<String?>(null) + gameAccounts,
+                                gameAccount,
+                                { it ?: "Auto (the one WoW chose last)" },
+                                !isLaunching,
+                            ) {
+                                GameAccount.save(context, it)
+                                gameAccount = it
+                                SnackbarManager.show(
+                                    if (it == null) "WoW picks the game account itself again."
+                                    else "WoW starts with $it chosen from the next launch.",
+                                )
+                            }
                         }
                         OptionMenu("Aspect: ${aspectMode.label}", Icons.Default.AspectRatio, AspectMode.entries, aspectMode, { it.label }, !isLaunching) {
                             AspectMode.save(context, it)
@@ -1398,7 +1420,7 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
     try {
-        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context))
+        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context), GameAccount.saved(context))
     } catch (e: Exception) {
         if (e.isPermissionDenied()) throw StorageAccessDeniedException(e)
         throw e
@@ -1506,7 +1528,7 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "accessibilityScreenNarrationEnabled" to "\"0\"",
 )
 
-internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?) {
+internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?, gameAccount: String? = null) {
     val flavorDir = File(root, FLAVOR_DIR)
     flavorDir.mkdirs()
     val flavorInfo = File(flavorDir, ".flavor.info")
@@ -1533,10 +1555,15 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
         configWtf.writeText(CONFIG_DEFAULTS.entries.joinToString("\n") { "SET ${it.key} ${it.value}" } + "\n")
     }
 
-    val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${region?.name ?: portalOf(root)}\"") +
-        RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
-    val forcedLines = forced.map { (key, value) -> "SET $key $value" }
     val original = configWtf.readLines()
+    // The game account picked in the launcher, marked as WoW's chosen one (see GameAccount).
+    val chosenAccount = gameAccount?.let { account ->
+        GameAccount.accountListValue(original)?.let { GameAccount.markChosen(it, account) }
+    }
+    val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${region?.name ?: portalOf(root)}\"") +
+        RESOLUTION_KEYS.associateWith { "\"$screenSize\"" } +
+        listOfNotNull(chosenAccount?.let { GameAccount.CONFIG_KEY to "\"$it\"" })
+    val forcedLines = forced.map { (key, value) -> "SET $key $value" }
     if (!original.containsAll(forcedLines)) {
         val kept = original.filterNot { line -> forced.keys.any { line.startsWith("SET $it ", ignoreCase = true) } }
         configWtf.writeText((kept + forcedLines).joinToString("\n") + "\n")

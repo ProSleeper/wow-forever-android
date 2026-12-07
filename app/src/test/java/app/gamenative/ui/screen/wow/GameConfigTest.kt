@@ -54,4 +54,31 @@ class GameConfigTest {
             configWtf(root).readLines().filter { it.contains("Resolution ") },
         )
     }
+
+    private fun accountList(root: File) = configWtf(root).readLines().filter { it.startsWith("SET accountList ") }
+
+    @Test
+    fun pickedGameAccount_isMarkedChosen() {
+        val root = install("kr", "SET accountList \"!WoW1|WoW2|WoW3|\"\nSET portal \"KR\"\n")
+        ensureGameConfig(root, "1920x1080", null, "WoW2")
+        assertEquals(listOf("SET accountList \"WoW1|!WoW2|WoW3|\""), accountList(root))
+        assertEquals(listOf("WoW1", "WoW2", "WoW3"), GameAccount.listed(root))
+    }
+
+    @Test
+    fun gameAccount_notInTheList_orAuto_leavesTheLineAlone() {
+        val root = install("kr", "SET accountList \"!WoW1|WoW2|\"\n")
+        ensureGameConfig(root, "1920x1080", null, "WoW9")
+        assertEquals(listOf("SET accountList \"!WoW1|WoW2|\""), accountList(root))
+        ensureGameConfig(root, "1920x1080", null, null)
+        assertEquals(listOf("SET accountList \"!WoW1|WoW2|\""), accountList(root))
+    }
+
+    @Test
+    fun noAccountListYet_listsNothing() {
+        val root = install("kr")
+        ensureGameConfig(root, "1920x1080", null, "WoW2")
+        assertEquals(emptyList<String>(), GameAccount.listed(root))
+        assertEquals(emptyList<String>(), accountList(root))
+    }
 }
