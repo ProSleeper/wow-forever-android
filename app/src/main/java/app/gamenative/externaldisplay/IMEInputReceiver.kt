@@ -10,6 +10,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.winlator.xserver.Pointer
 import com.winlator.xserver.XKeycode
 import com.winlator.xserver.XServer
@@ -65,12 +67,19 @@ class IMEInputReceiver(
 
         // Far past any chat line. A line that never ends would otherwise keep growing.
         private const val MAX_LINE_LENGTH = 400
+
+        // How long a keyboard that has gone must stay gone before typing is over. A keyboard can drop out for a moment,
+        // restarting after a line is sent, and comes back well within this.
+        private const val KEYBOARD_GONE_MS = 400L
     }
 
     /** Called with the line being typed, to show it while the keyboard covers the game's own text field. */
     var onLineChanged: ((String) -> Unit)? = null
 
     private var imeSessionActive = false
+
+    // Counts the times the keyboard is brought up, so a late check for a keyboard that went away leaves a newer one be.
+    private var sessionCount = 0
 
     // The line the keyboard is editing, and the keystrokes that keep the game's text field in step with it.
     private val line = SpannableStringBuilder()
@@ -373,6 +382,7 @@ class IMEInputReceiver(
         post {
             if (!imeSessionActive) clearLine()
             imeSessionActive = true
+            sessionCount++
             isFocusable = true
             isFocusableInTouchMode = true
             requestFocus()
@@ -384,17 +394,35 @@ class IMEInputReceiver(
     fun hideKeyboard() {
         post {
             inputMethodManager()?.hideSoftInputFromWindow(windowToken, 0)
-            clearFocus()
-            imeSessionActive = false
-            isFocusable = false
-            isFocusableInTouchMode = false
-            clearLine()
+            endSession()
             Timber.d("IMEInputReceiver: Requested to hide keyboard")
         }
     }
 
-    /** For a keyboard that was put away with its own hide key: the line it was editing is over. */
+    /**
+     * For a keyboard that went away by itself: put away with its own hide key or Back, or with the app. Typing is over
+     * then, just as with [hideKeyboard]. Left on, this view would keep the focus as a text field, and coming back to
+     * the app Android would bring the keyboard up again for it.
+     */
     fun onKeyboardGone() {
         post { clearLine() }
+        val session = sessionCount
+        postDelayed({
+            if (imeSessionActive && session == sessionCount && !keyboardVisible()) {
+                endSession()
+                Timber.d("IMEInputReceiver: Keyboard went away by itself, typing is over")
+            }
+        }, KEYBOARD_GONE_MS)
+    }
+
+    private fun keyboardVisible() =
+        ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+
+    private fun endSession() {
+        clearFocus()
+        imeSessionActive = false
+        isFocusable = false
+        isFocusableInTouchMode = false
+        clearLine()
     }
 }
