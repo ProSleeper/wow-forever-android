@@ -121,6 +121,7 @@ fun WoWForeverScreen(
     // The game accounts WoW listed in Config.wtf, or Battle.net's usual names when it listed none (password login).
     val gameAccounts = remember(gamePath, files, isLaunching) { GameAccount.choices(File(gamePath)) }
     var gameAccount by remember { mutableStateOf(GameAccount.saved(context)) }
+    var typingGameAccount by remember { mutableStateOf(false) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
     var aspectMode by remember { mutableStateOf(AspectMode.current(context)) }
@@ -649,11 +650,21 @@ fun WoWForeverScreen(
                             "Game account: ${gameAccount ?: "Auto"}",
                             Icons.Default.Person,
                             // A saved pick stays listed even if WoW's own list later leaves it out.
-                            (listOf<String?>(null) + gameAccounts + gameAccount).distinct(),
+                            (listOf<String?>(null) + gameAccounts + gameAccount + GameAccount.TYPE_IN).distinct(),
                             gameAccount,
-                            { it ?: "Auto (WoW asks as usual)" },
+                            {
+                                when (it) {
+                                    null -> "Auto (WoW asks as usual)"
+                                    GameAccount.TYPE_IN -> "Type the name…"
+                                    else -> it
+                                }
+                            },
                             !isLaunching,
                         ) {
+                            if (it == GameAccount.TYPE_IN) {
+                                typingGameAccount = true
+                                return@OptionMenu
+                            }
                             GameAccount.save(context, it)
                             gameAccount = it
                             SnackbarManager.show(
@@ -1107,6 +1118,49 @@ fun WoWForeverScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAppUpdatePermissionDialog = false }) {
+                    Text("CANCEL", color = WowMuted)
+                }
+            },
+            containerColor = Color(0xFF1B2838),
+            shape = RoundedCornerShape(16.dp),
+        )
+    }
+
+    if (typingGameAccount) {
+        var typed by remember { mutableStateOf(gameAccount.orEmpty()) }
+        val name = GameAccount.cleanName(typed)
+        AlertDialog(
+            onDismissRequest = { typingGameAccount = false },
+            title = { Text("Game account", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = WowGold) },
+            text = {
+                Column {
+                    Text(
+                        text = "The name WoW's account picker shows, exactly as written there.",
+                        fontSize = 13.sp,
+                        color = Color(0xFFE2E8F0),
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(value = typed, onValueChange = { typed = it }, label = { Text("Name") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = name != null,
+                    onClick = {
+                        typingGameAccount = false
+                        GameAccount.save(context, name)
+                        gameAccount = name
+                        SnackbarManager.show("WoW starts with $name chosen from the next launch.")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = WowBronze, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text("SAVE", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { typingGameAccount = false }) {
                     Text("CANCEL", color = WowMuted)
                 }
             },

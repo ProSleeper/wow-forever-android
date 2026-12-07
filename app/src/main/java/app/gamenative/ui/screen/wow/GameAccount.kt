@@ -38,6 +38,16 @@ internal object GameAccount {
     /** What the menu offers: the accounts WoW listed, or Battle.net's usual names when it listed none. */
     fun choices(root: File): List<String> = listed(root).ifEmpty { DEFAULT_NAMES }
 
+    /**
+     * The menu item that asks for the name instead: game accounts made before Battle.net (or renamed ones) have their
+     * own names, like the ones WoW's account picker shows, so WoW1.. doesn't fit them (user, 2026-12-07).
+     */
+    const val TYPE_IN = "\u0000type-in"
+
+    /** [input] as an account name, or null when it's empty or has a character that would break the accountList line. */
+    fun cleanName(input: String): String? =
+        input.trim().removePrefix("!").trim().takeIf { it.isNotEmpty() && it.none { c -> c == '|' || c == '"' || c.isISOControl() } }
+
     /** What's between the quotes of the `SET accountList` line in [lines], if there is one. */
     fun accountListValue(lines: List<String>): String? =
         lines.firstOrNull { it.startsWith("SET $CONFIG_KEY ", ignoreCase = true) }

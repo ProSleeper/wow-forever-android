@@ -83,6 +83,23 @@ class GameConfigTest {
     }
 
     @Test
+    fun typedName_isWrittenAsIs() {
+        val root = install("kr")
+        val name = GameAccount.cleanName("  bbb ")
+        assertEquals("bbb", name)
+        ensureGameConfig(root, "1920x1080", null, name)
+        assertEquals(listOf("SET accountList \"!bbb|\""), accountList(root))
+    }
+
+    @Test
+    fun typedName_thatWouldBreakTheLine_isRefused() {
+        assertEquals(null, GameAccount.cleanName("   "))
+        assertEquals(null, GameAccount.cleanName("a|b"))
+        assertEquals(null, GameAccount.cleanName("a\"b"))
+        assertEquals("bbb", GameAccount.cleanName("!bbb"))
+    }
+
+    @Test
     fun noAccountListYet_andAuto_writesNothing() {
         val root = install("kr")
         ensureGameConfig(root, "1920x1080", null, null)

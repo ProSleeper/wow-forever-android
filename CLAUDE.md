@@ -292,6 +292,10 @@
     보이게 하고, 목록이 없으면 배틀넷 기본 이름 WoW1~WoW5를 보여 준다. 고르면 목록이 없을 때 `SET accountList "!WoW2|"`
     처럼 그 계정만 써 넣는다(`GameAccount.valueFor`). 와우가 이 줄을 login.txt 로그인에서도 읽는지는 미확인.
   - 제목 아래 버전 표시(`262b2c1`)는 사용자 요청으로 되돌렸다(`30c279f`). "App Build" 줄에 이미 버전이 있다.
+  - 같은 날 추가: 사용자의 게임 계정은 WoW1 같은 기본 이름이 아니라 각자 이름(예: aaa/bbb/ccc)이 있었다. 그래서 메뉴 맨
+    아래에 "Type the name…"을 넣어 와우 선택 창에 보이는 이름을 직접 적게 했다(`GameAccount.TYPE_IN`, `cleanName`이
+    빈 이름과 `|`·`"`를 거른다). 목록이 없으면 `SET accountList "!bbb|"`처럼 쓴다. 와우가 accountList에 화면에 보이는
+    이름을 쓰는지, 내부 이름(WoW숫자)을 쓰는지는 미확인. 안 되면 WoW1~3도 차례로 시험해 볼 것.
 - 2026-12-07: 빌드 #74가 원작 합치기 단계에서 충돌로 실패했다. 원작(2.4.9-rc1, 대만 포털 수정 `portalFor`, 패드 사용 중
   커서 숨기기 등)을 손으로 합쳤다. 충돌은 `ensureGameConfig`의 forced 줄 하나뿐이었고, 원작의 `portalFor`와 우리의
   게임 계정(accountList)을 둘 다 살렸다. Windows에서는 `com.winlator`의 심볼릭 링크·경로(`:`) 관련 테스트 10개가 환경
