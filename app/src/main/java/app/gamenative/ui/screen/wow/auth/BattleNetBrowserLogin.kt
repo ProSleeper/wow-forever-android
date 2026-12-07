@@ -101,7 +101,7 @@ internal object BattleNetBrowserLogin {
                 "Cannot protect the browser login request"
             }
             val log = File(gameRoot, "${WowClientDownloader.FLAVOR_DIR}/Logs/BrowserLogin.log")
-            val attempt = Attempt(bridge, request, "${region.name}.actual.battle.net", build, log)
+            val attempt = Attempt(bridge, request, "${region.portal.lowercase()}.actual.battle.net", build, log)
             diag(attempt, "browser login started (app ${app.gamenative.BuildConfig.VERSION_NAME}, ${region.name}, build $build)")
             active = attempt
             mutableUi.value = Ui.Waiting("Starting Battle.net browser login…")
@@ -250,7 +250,11 @@ internal object BattleNetBrowserLogin {
 
     @Synchronized
     fun webError(browser: Ui.Browser, message: String) {
-        if (mutableUi.value === browser) active?.let { fail(it, message) }
+        if (mutableUi.value === browser) active?.let {
+            // The page's messages carry an error code or name, never a URL, so they are safe to keep for bug reports.
+            diag(it, "sign-in page error: $message")
+            fail(it, message)
+        }
     }
 
     @Synchronized
