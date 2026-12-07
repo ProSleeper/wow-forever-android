@@ -326,8 +326,11 @@ int wmain(int argc, WCHAR **argv) {
     if (!registry_ok("ACCOUNT_TS", RegSetValueExA(key, "ACCOUNT_TS", 0, REG_SZ,
                        (BYTE *)timestamp, (DWORD)strlen(timestamp) + 1)) ||
         !set_game_account(key, account) ||
-        !registry_ok("clearing REGION", delete_status(key, "REGION")) ||
-        !registry_ok("flushing Launch Options", RegFlushKey(key))) goto done;
+        !registry_ok("clearing REGION", delete_status(key, "REGION"))) goto done;
+    /* Flushing only writes the hive to disk; the game reads these values from the same running wineserver either
+     * way. On the user's phone it fails every time with status 31 (ERROR_GEN_FAILURE), which stopped every browser
+     * login here, so a failure is logged and the launch goes on (WFA, 2026-12-07). */
+    registry_ok("flushing Launch Options (not needed to go on)", RegFlushKey(key));
 
     result = 12;
     STARTUPINFOW startup = {.cb = sizeof(startup)};

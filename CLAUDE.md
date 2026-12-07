@@ -321,6 +321,10 @@
     나머지 둘은 그 줄 없이 멈췄다. Reg* 함수는 오류를 반환값으로만 주므로 로그의 Windows error(183/0)는 의미가
     없다. 그래서 단계 11의 레지스트리 호출마다 상태 코드를 로그에 남기게 하고(`registry_ok`, `delete_status`),
     GAME_ACCOUNT 쓰기가 실패해도 지우고 계속 진행하게 했다(로그인이 계정 지정보다 우선). 다음 로그로 원인 확인할 것.
+  - v2.4.9.80 로그로 원인 확인: `registry: flushing Launch Options failed (status 31)`. 사용자 폰의 Wine에서
+    `RegFlushKey`가 매번 ERROR_GEN_FAILURE를 낸다. 원작 코드도 이 실패를 치명적으로 처리하므로 원작 방식(Auto)도
+    같은 곳에서 막혔다. flush는 하이브를 디스크에 쓰는 것뿐이고 게임은 같은 wineserver에서 값을 읽으므로, 실패를
+    로그만 남기고 계속 진행하게 했다. 다음 시험에서 게임이 켜지는지, 그리고 GAME_ACCOUNT로 계정이 지정되는지 볼 것.
 - 2026-12-07: 빌드 #74가 원작 합치기 단계에서 충돌로 실패했다. 원작(2.4.9-rc1, 대만 포털 수정 `portalFor`, 패드 사용 중
   커서 숨기기 등)을 손으로 합쳤다. 충돌은 `ensureGameConfig`의 forced 줄 하나뿐이었고, 원작의 `portalFor`와 우리의
   게임 계정(accountList)을 둘 다 살렸다. Windows에서는 `com.winlator`의 심볼릭 링크·경로(`:`) 관련 테스트 10개가 환경
