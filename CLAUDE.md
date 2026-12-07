@@ -325,6 +325,13 @@
     `RegFlushKey`가 매번 ERROR_GEN_FAILURE를 낸다. 원작 코드도 이 실패를 치명적으로 처리하므로 원작 방식(Auto)도
     같은 곳에서 막혔다. flush는 하이브를 디스크에 쓰는 것뿐이고 게임은 같은 wineserver에서 값을 읽으므로, 실패를
     로그만 남기고 계속 진행하게 했다. 다음 시험에서 게임이 켜지는지, 그리고 GAME_ACCOUNT로 계정이 지정되는지 볼 것.
+  - **최종 (v2.4.9.81에서 확인)**: 브라우저 로그인으로 게임이 켜지고, `GAME_ACCOUNT`에 **와우 선택 창에 보이는 이름**
+    (예: `bbb`)을 넣으면 선택 창 없이 그 계정으로 들어간다. 선택 창의 순서 번호(`WoW2`)로는 선택 창이 그대로 뜬다
+    (이름 없는 계정이라면 보이는 이름 자체가 WoW1 같은 것). 사용자 요청대로 Config.wtf accountList 방식은 모두
+    지웠다(`ensureGameConfig`는 원작과 같은 시그니처로 복귀, `GameAccount`에는 저장·`cleanName`·`requestLine`만
+    남김). 메뉴는 브라우저 로그인이 켜져 있을 때만 보이고 Auto / 저장한 이름 / "Type the name…"만 있다.
+    Password login(login.txt)에서는 계정 지정이 안 된다. 원작에 올려 볼 만한 것: ARM64 빌드는 원작엔 이미 있고,
+    `RegFlushKey` 실패를 치명적으로 보지 않는 수정과 GAME_ACCOUNT 전달은 원작에 없다.
 - 2026-12-07: 빌드 #74가 원작 합치기 단계에서 충돌로 실패했다. 원작(2.4.9-rc1, 대만 포털 수정 `portalFor`, 패드 사용 중
   커서 숨기기 등)을 손으로 합쳤다. 충돌은 `ensureGameConfig`의 forced 줄 하나뿐이었고, 원작의 `portalFor`와 우리의
   게임 계정(accountList)을 둘 다 살렸다. Windows에서는 `com.winlator`의 심볼릭 링크·경로(`:`) 관련 테스트 10개가 환경

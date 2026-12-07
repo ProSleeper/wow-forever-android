@@ -55,44 +55,20 @@ class GameConfigTest {
         )
     }
 
-    private fun accountList(root: File) = configWtf(root).readLines().filter { it.startsWith("SET accountList ") }
-
     @Test
-    fun pickedGameAccount_isMarkedChosen() {
-        val root = install("kr", "SET accountList \"!WoW1|WoW2|WoW3|\"\nSET portal \"KR\"\n")
-        ensureGameConfig(root, "1920x1080", null, "WoW2")
-        assertEquals(listOf("SET accountList \"WoW1|!WoW2|WoW3|\""), accountList(root))
-        assertEquals(listOf("WoW1", "WoW2", "WoW3"), GameAccount.listed(root))
-    }
-
-    @Test
-    fun gameAccount_notInTheList_orAuto_leavesTheLineAlone() {
+    fun accountList_isLeftAsWoWWroteIt() {
+        // The game account now goes through browser login's GAME_ACCOUNT, so Config.wtf's list is WoW's own.
         val root = install("kr", "SET accountList \"!WoW1|WoW2|\"\n")
-        ensureGameConfig(root, "1920x1080", null, "WoW9")
-        assertEquals(listOf("SET accountList \"!WoW1|WoW2|\""), accountList(root))
-        ensureGameConfig(root, "1920x1080", null, null)
-        assertEquals(listOf("SET accountList \"!WoW1|WoW2|\""), accountList(root))
+        ensureGameConfig(root, "1920x1080", null)
+        assertEquals(
+            listOf("SET accountList \"!WoW1|WoW2|\""),
+            configWtf(root).readLines().filter { it.startsWith("SET accountList ") },
+        )
     }
 
     @Test
-    fun noAccountListYet_writesJustThePickedAccount() {
-        val root = install("kr")
-        assertEquals(GameAccount.DEFAULT_NAMES, GameAccount.choices(root))
-        ensureGameConfig(root, "1920x1080", null, "WoW2")
-        assertEquals(listOf("SET accountList \"!WoW2|\""), accountList(root))
-    }
-
-    @Test
-    fun typedName_isWrittenAsIs() {
-        val root = install("kr")
-        val name = GameAccount.cleanName("  bbb ")
-        assertEquals("bbb", name)
-        ensureGameConfig(root, "1920x1080", null, name)
-        assertEquals(listOf("SET accountList \"!bbb|\""), accountList(root))
-    }
-
-    @Test
-    fun typedName_thatWouldBreakTheLine_isRefused() {
+    fun typedName_thatTheHelperWouldRefuse_isRefused() {
+        assertEquals("bbb", GameAccount.cleanName("  bbb "))
         assertEquals(null, GameAccount.cleanName("   "))
         assertEquals(null, GameAccount.cleanName("a|b"))
         assertEquals(null, GameAccount.cleanName("a\"b"))
@@ -107,12 +83,5 @@ class GameConfigTest {
         assertEquals(0, GameAccount.requestLine("a|b").size)
         assertEquals(0, GameAccount.requestLine("a".repeat(65)).size)
         assertEquals(65, GameAccount.requestLine("a".repeat(64)).size)
-    }
-
-    @Test
-    fun noAccountListYet_andAuto_writesNothing() {
-        val root = install("kr")
-        ensureGameConfig(root, "1920x1080", null, null)
-        assertEquals(emptyList<String>(), accountList(root))
     }
 }

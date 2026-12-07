@@ -118,8 +118,6 @@ fun WoWForeverScreen(
     var wineEsync by remember { mutableStateOf(WineEsync.enabled(context)) }
     var importedDrivers by remember { mutableStateOf(GpuDriver.imported(context, BUNDLED_DRIVERS)) }
     var gpuDriver by remember { mutableStateOf(GpuDriver.selected(context, gpu.driver, BUNDLED_DRIVERS)) }
-    // The game accounts WoW listed in Config.wtf, or Battle.net's usual names when it listed none (password login).
-    val gameAccounts = remember(gamePath, files, isLaunching) { GameAccount.choices(File(gamePath)) }
     var gameAccount by remember { mutableStateOf(GameAccount.saved(context)) }
     var typingGameAccount by remember { mutableStateOf(false) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
@@ -646,11 +644,11 @@ fun WoWForeverScreen(
                             GpuDriver.select(context, it.takeIf { d -> d != gpu.driver })
                             gpuDriver = it
                         }
-                        OptionMenu(
+                        // Only browser login hands the pick to WoW (see GameAccount), so the menu shows only with it.
+                        if (browserLogin) OptionMenu(
                             "Game account: ${gameAccount ?: "Auto"}",
                             Icons.Default.Person,
-                            // A saved pick stays listed even if WoW's own list later leaves it out.
-                            (listOf<String?>(null) + gameAccounts + gameAccount + GameAccount.TYPE_IN).distinct(),
+                            listOf<String?>(null) + listOfNotNull(gameAccount, GameAccount.TYPE_IN),
                             gameAccount,
                             {
                                 when (it) {
@@ -668,8 +666,8 @@ fun WoWForeverScreen(
                             GameAccount.save(context, it)
                             gameAccount = it
                             SnackbarManager.show(
-                                if (it == null) "WoW picks the game account itself again."
-                                else "WoW starts with $it chosen from the next launch.",
+                                if (it == null) "WoW asks for the game account again."
+                                else "Browser login signs in with $it from the next launch.",
                             )
                         }
                         OptionMenu("Aspect: ${aspectMode.label}", Icons.Default.AspectRatio, AspectMode.entries, aspectMode, { it.label }, !isLaunching) {
@@ -1135,7 +1133,7 @@ fun WoWForeverScreen(
             text = {
                 Column {
                     Text(
-                        text = "The name WoW's account picker shows, exactly as written there.",
+                        text = "The name WoW's account picker shows, exactly as written there (not WoW1, WoW2 by its place).",
                         fontSize = 13.sp,
                         color = Color(0xFFE2E8F0),
                         lineHeight = 18.sp,
@@ -1151,7 +1149,7 @@ fun WoWForeverScreen(
                         typingGameAccount = false
                         GameAccount.save(context, name)
                         gameAccount = name
-                        SnackbarManager.show("WoW starts with $name chosen from the next launch.")
+                        SnackbarManager.show("Browser login signs in with $name from the next launch.")
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WowBronze, contentColor = Color.White),
                     shape = RoundedCornerShape(10.dp),
@@ -1489,7 +1487,7 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
     try {
-        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context), GameAccount.saved(context))
+        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context))
     } catch (e: Exception) {
         if (e.isPermissionDenied()) throw StorageAccessDeniedException(e)
         throw e
@@ -1597,7 +1595,7 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "accessibilityScreenNarrationEnabled" to "\"0\"",
 )
 
-internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?, gameAccount: String? = null) {
+internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?) {
     val flavorDir = File(root, FLAVOR_DIR)
     flavorDir.mkdirs()
     val flavorInfo = File(flavorDir, ".flavor.info")
@@ -1625,11 +1623,8 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
     }
 
     val original = configWtf.readLines()
-    // The game account picked in the launcher, marked as WoW's chosen one (see GameAccount).
-    val chosenAccount = gameAccount?.let { GameAccount.valueFor(original, it) }
     val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${portalFor(region, root)}\"") +
-        RESOLUTION_KEYS.associateWith { "\"$screenSize\"" } +
-        listOfNotNull(chosenAccount?.let { GameAccount.CONFIG_KEY to "\"$it\"" })
+        RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
     val forcedLines = forced.map { (key, value) -> "SET $key $value" }
     if (!original.containsAll(forcedLines)) {
         val kept = original.filterNot { line -> forced.keys.any { line.startsWith("SET $it ", ignoreCase = true) } }
