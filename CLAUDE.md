@@ -296,6 +296,26 @@
     아래에 "Type the name…"을 넣어 와우 선택 창에 보이는 이름을 직접 적게 했다(`GameAccount.TYPE_IN`, `cleanName`이
     빈 이름과 `|`·`"`를 거른다). 목록이 없으면 `SET accountList "!bbb|"`처럼 쓴다. 와우가 accountList에 화면에 보이는
     이름을 쓰는지, 내부 이름(WoW숫자)을 쓰는지는 미확인. 안 되면 WoW1~3도 차례로 시험해 볼 것.
+  - 결과: 직접 적은 이름(v2.4.9.78)으로도 선택 창이 그대로 떴다. Config.wtf의 accountList로는 안 된다.
+    조사 결과 배틀넷 앱은 고른 게임 계정을 레지스트리 `HKCU\Software\Blizzard Entertainment\Battle.net\Launch
+    Options\WoW`의 `GAME_ACCOUNT`(REG_SZ, 예: `WoW2`)에 `WEB_TOKEN`과 함께 쓰고 `-launcherlogin`으로 실행한다.
+    오픈소스 런처 wowlocal/waypoint-launcher(`LaunchOptions.swift`, "Which WoW license to log in with, by name")와
+    trcrsired/wowlaunch(`--game-account N`)가 같은 방식이다. WFA에선 브라우저 로그인 도우미
+    (`tools/wow-session-bridge/bridge.c`)가 바로 그 키에 WEB_TOKEN을 쓰면서 `GAME_ACCOUNT`를 일부러 지운다. 그래서
+    적용하려면 브라우저 로그인을 써야 하고, 도우미가 요청 파일에서 계정 이름을 받아 지우는 대신 써 넣게 고쳐야 한다
+    (도우미 exe는 CI의 sync-build가 x86_64-w64-mingw32-gcc로 매번 새로 빌드한다). Password login(login.txt) 경로에서
+    이 값을 읽는지는 모른다.
+  - 같은 날: 사용자가 브라우저 로그인을 켜 보니 "The Wine launch stopped before sign-in completed (status 0)"로
+    실패했다. BrowserLogin.log에 도우미 줄("helper: started")이 하나도 없었다 = 도우미가 실행조차 안 됨. 원인은 이
+    포크의 `sync-build.yml`(2026-11-16)이 도우미를 x86_64(mingw-w64 gcc)로 빌드한 것. 원작 `release.yml`은 같은 날
+    ARM64(고정 LLVM-MinGW 20261104, sha256 확인)로 바꿨다. sync-build도 원작과 같은 단계로 바꿨다. 이 포크의 모든
+    이전 빌드에서 브라우저 로그인은 동작하지 않았다.
+  - 같은 날 구현: 도우미 요청 파일(포트·nonce 두 줄) 뒤에 선택적 세 번째 줄로 게임 계정 이름(UTF-8, 최대 64바이트,
+    제어문자·`|`·`"` 거부)을 넘긴다(`protocol.c`의 `bridge_parse_request`, 앱은 `GameAccount.requestLine`). 도우미는
+    있으면 `GAME_ACCOUNT`에 쓰고(REG_SZ), 없으면 예전처럼 지운다(`set_game_account`). 원작의 `bridge_parse_config`는
+    그대로 두었다. 사용자 요청: 브라우저 로그인으로 계정 지정이 되면 Config.wtf의 accountList를 쓰는 예전 방식
+    (`GameAccount.valueFor`/`markChosen`, `ensureGameConfig`의 accountList 줄)은 지운다. 메뉴는 브라우저 로그인용으로
+    남긴다. 계정 이름이 `bbb` 같은 이름인지 `WoW2` 같은 번호인지는 시험으로 확인할 것.
 - 2026-12-07: 빌드 #74가 원작 합치기 단계에서 충돌로 실패했다. 원작(2.4.9-rc1, 대만 포털 수정 `portalFor`, 패드 사용 중
   커서 숨기기 등)을 손으로 합쳤다. 충돌은 `ensureGameConfig`의 forced 줄 하나뿐이었고, 원작의 `portalFor`와 우리의
   게임 계정(accountList)을 둘 다 살렸다. Windows에서는 `com.winlator`의 심볼릭 링크·경로(`:`) 관련 테스트 10개가 환경

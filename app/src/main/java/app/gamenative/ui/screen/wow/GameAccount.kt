@@ -73,5 +73,18 @@ internal object GameAccount {
         return if (written == null || accounts(written).isEmpty()) "!$account|" else markChosen(written, account)
     }
 
+    /** The most UTF-8 bytes the browser-login helper takes for a name (BRIDGE_ACCOUNT_LIMIT in protocol.h). */
+    private const val HELPER_LIMIT = 64
+
+    /**
+     * The line the browser-login helper reads after its port and nonce: the picked account and LF, which it writes to
+     * Battle.net's `GAME_ACCOUNT`. Empty for Auto, or a name the helper would refuse, so WoW asks as before.
+     */
+    fun requestLine(context: Context): ByteArray = requestLine(saved(context))
+
+    fun requestLine(account: String?): ByteArray =
+        account?.let(::cleanName)?.toByteArray(Charsets.UTF_8)?.takeIf { it.size <= HELPER_LIMIT }
+            ?.plus('\n'.code.toByte()) ?: ByteArray(0)
+
     private fun prefs(context: Context) = context.getSharedPreferences("wow_forever", Context.MODE_PRIVATE)
 }

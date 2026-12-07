@@ -80,15 +80,16 @@ int bridge_device_puts(const char *value) {
     return bridge_device_printf("%s\n", value);
 }
 
-static int read_config(const WCHAR *path, unsigned short *port, BYTE nonce[BRIDGE_NONCE_SIZE]) {
-    BYTE bytes[128];
+static int read_config(const WCHAR *path, unsigned short *port, BYTE nonce[BRIDGE_NONCE_SIZE],
+                       char account[BRIDGE_ACCOUNT_LIMIT + 1]) {
+    BYTE bytes[256];
     DWORD count = 0;
     HANDLE file = CreateFileW(path, GENERIC_READ | DELETE, 0, NULL, OPEN_EXISTING,
                                FILE_FLAG_DELETE_ON_CLOSE, NULL);
     if (file == INVALID_HANDLE_VALUE) return 0;
     BOOL read = ReadFile(file, bytes, sizeof(bytes), &count, NULL);
     CloseHandle(file); /* The private bootstrap config is removed even when malformed. */
-    int ok = read && bridge_parse_config(bytes, count, port, nonce);
+    int ok = read && count < sizeof(bytes) && bridge_parse_request(bytes, count, port, nonce, account);
     SecureZeroMemory(bytes, sizeof(bytes));
     return ok;
 }
@@ -135,6 +136,20 @@ static int make_proof(const char *domain, const BYTE nonce[BRIDGE_NONCE_SIZE], B
     if (hash) CryptDestroyHash(hash);
     if (provider) CryptReleaseContext(provider, 0);
     return ok;
+}
+
+/* The game account picked in the app goes where Battle.net puts the one picked there, so WoW signs in with it and
+ * skips its own account list (WFA, 2026-12-07). With none picked the value is removed, as before. */
+static int set_game_account(HKEY key, const char *account) {
+    WCHAR name[BRIDGE_ACCOUNT_LIMIT + 1];
+    if (!account[0]) {
+        LONG result = RegDeleteValueA(key, "GAME_ACCOUNT");
+        return result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND;
+    }
+    int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, account, -1, name, BRIDGE_ACCOUNT_LIMIT + 1);
+    if (length <= 1) return 0;
+    diag("signing in with the game account picked in the app");
+    return !RegSetValueExW(key, L"GAME_ACCOUNT", 0, REG_SZ, (const BYTE *)name, (DWORD)(length * sizeof(WCHAR)));
 }
 
 static int remove_value(HKEY key, const char *name) {
@@ -197,6 +212,7 @@ int wmain(int argc, WCHAR **argv) {
     BYTE nonce[BRIDGE_NONCE_SIZE] = {0}, client_proof[32] = {0};
     BYTE server_proof[32] = {0}, received_proof[32] = {0};
     BYTE token[BRIDGE_TOKEN_LIMIT] = {0};
+    char account[BRIDGE_ACCOUNT_LIMIT + 1] = {0};
     DWORD token_size = 0;
     DATA_BLOB protected_token = {0};
     DATA_BLOB entropy = {sizeof(entropy_bytes), entropy_bytes};
@@ -208,7 +224,7 @@ int wmain(int argc, WCHAR **argv) {
     WCHAR directory[32768], command[BRIDGE_COMMAND_LIMIT] = {0};
     if (argc >= 3) diag_init(argv[2]);
     diag("started (%d arguments)", argc);
-    if (argc < 3 || !read_config(argv[1], &port, nonce)) goto done;
+    if (argc < 3 || !read_config(argv[1], &port, nonce, account)) goto done;
     diag("read the launch request");
 
     /* The registry handoff is shared by all games in this Wine user/prefix.
@@ -288,7 +304,7 @@ int wmain(int argc, WCHAR **argv) {
     snprintf(timestamp, sizeof(timestamp), "%lld", (long long)now);
     if (RegSetValueExA(key, "ACCOUNT_TS", 0, REG_SZ,
                        (BYTE *)timestamp, (DWORD)strlen(timestamp) + 1) ||
-        !remove_value(key, "GAME_ACCOUNT") || !remove_value(key, "REGION") || RegFlushKey(key)) goto done;
+        !set_game_account(key, account) || !remove_value(key, "REGION") || RegFlushKey(key)) goto done;
 
     result = 12;
     STARTUPINFOW startup = {.cb = sizeof(startup)};

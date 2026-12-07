@@ -100,6 +100,16 @@ class GameConfigTest {
     }
 
     @Test
+    fun browserLoginHelper_getsThePickedAccountAsOneLine() {
+        assertEquals("WoW2\n", String(GameAccount.requestLine("WoW2"), Charsets.UTF_8))
+        assertEquals("bbb\n", String(GameAccount.requestLine(" bbb "), Charsets.UTF_8))
+        assertEquals(0, GameAccount.requestLine(null as String?).size)
+        assertEquals(0, GameAccount.requestLine("a|b").size)
+        assertEquals(0, GameAccount.requestLine("a".repeat(65)).size)
+        assertEquals(65, GameAccount.requestLine("a".repeat(64)).size)
+    }
+
+    @Test
     fun noAccountListYet_andAuto_writesNothing() {
         val root = install("kr")
         ensureGameConfig(root, "1920x1080", null, null)

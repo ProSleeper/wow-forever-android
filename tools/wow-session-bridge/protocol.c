@@ -32,6 +32,25 @@ int bridge_parse_config(const unsigned char *bytes, size_t length,
     return 1;
 }
 
+int bridge_parse_request(const unsigned char *bytes, size_t length, unsigned short *port,
+                         unsigned char nonce[BRIDGE_NONCE_SIZE], char account[BRIDGE_ACCOUNT_LIMIT + 1]) {
+    size_t header = 0, lines = 0;
+    if (!bytes || !account) return 0;
+    while (header < length && lines < 2)
+        if (bytes[header++] == '\n') lines++;
+    if (lines < 2) return 0;
+    size_t name = length - header;
+    /* The name line: 1 to BRIDGE_ACCOUNT_LIMIT bytes and LF, with no control character and nothing that would
+     * break WoW's account list (| or "). Bytes from 128 up are UTF-8, which the caller converts strictly. */
+    if (name && (name < 2 || name - 1 > BRIDGE_ACCOUNT_LIMIT || bytes[length - 1] != '\n')) return 0;
+    for (size_t i = header; name && i < length - 1; i++)
+        if (bytes[i] < 32 || bytes[i] == 127 || bytes[i] == '|' || bytes[i] == '"') return 0;
+    if (!bridge_parse_config(bytes, header, port, nonce)) return 0;
+    if (name) memcpy(account, bytes + header, name - 1);
+    account[name ? name - 1 : 0] = 0;
+    return 1;
+}
+
 int bridge_printable_token(const unsigned char *bytes, size_t length) {
     if (!bytes || !length || length > BRIDGE_TOKEN_LIMIT) return 0;
     for (size_t i = 0; i < length; i++)

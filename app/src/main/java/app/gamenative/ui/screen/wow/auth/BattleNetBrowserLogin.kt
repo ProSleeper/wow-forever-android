@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gamenative.PluviaApp
 import app.gamenative.events.AndroidEvent
 import app.gamenative.ui.screen.wow.BattleNetSignIn
+import app.gamenative.ui.screen.wow.GameAccount
 import app.gamenative.ui.screen.wow.GameRegion
 import app.gamenative.ui.screen.wow.WowClientDownloader
 import com.winlator.container.Container
@@ -94,7 +95,9 @@ internal object BattleNetBrowserLogin {
         val bridge = SessionBridge()
         val request = File(directory, "request-${UUID.randomUUID()}.txt")
         try {
-            request.writeText(bridge.config, Charsets.US_ASCII)
+            // The game account picked in the launcher rides along as a third line, which the helper writes to
+            // GAME_ACCOUNT the way Battle.net does, so WoW signs in with it (WFA, 2026-12-07).
+            request.writeBytes(bridge.config.toByteArray(Charsets.US_ASCII) + GameAccount.requestLine(context))
             request.setReadable(false, false)
             request.setWritable(false, false)
             check(request.setReadable(true, true) && request.setWritable(true, true)) {

@@ -38,6 +38,41 @@ static void test_config(void) {
     assert(!bridge_parse_config(NULL, 71, &port, nonce));
 }
 
+static void test_request(void) {
+    const char header[] = "54321\n000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n";
+    char request[256], account[BRIDGE_ACCOUNT_LIMIT + 1];
+    unsigned short port = 0;
+    unsigned char nonce[BRIDGE_NONCE_SIZE] = {0};
+    /* Without a name line it reads as before, and the account is empty. */
+    memset(account, 'x', sizeof(account));
+    assert(bridge_parse_request((const unsigned char *)header, strlen(header), &port, nonce, account));
+    assert(port == 54321 && nonce[31] == 31 && account[0] == 0);
+    snprintf(request, sizeof(request), "%sWoW2\n", header);
+    assert(bridge_parse_request((const unsigned char *)request, strlen(request), &port, nonce, account));
+    assert(strcmp(account, "WoW2") == 0);
+    /* UTF-8 names pass through for the helper to convert. */
+    snprintf(request, sizeof(request), "%s\xea\xb0\x80\n", header);
+    assert(bridge_parse_request((const unsigned char *)request, strlen(request), &port, nonce, account));
+    assert(strcmp(account, "\xea\xb0\x80") == 0);
+    const char *bad[] = {"\n", "WoW2", "a|b\n", "a\"b\n", "a\tb\n", "a\nb\n"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        snprintf(request, sizeof(request), "%s%s", header, bad[i]);
+        assert(!bridge_parse_request((const unsigned char *)request, strlen(request), &port, nonce, account));
+    }
+    char longest[BRIDGE_ACCOUNT_LIMIT + 2];
+    memset(longest, 'a', BRIDGE_ACCOUNT_LIMIT);
+    longest[BRIDGE_ACCOUNT_LIMIT] = '\n';
+    longest[BRIDGE_ACCOUNT_LIMIT + 1] = 0;
+    snprintf(request, sizeof(request), "%s%s", header, longest);
+    assert(bridge_parse_request((const unsigned char *)request, strlen(request), &port, nonce, account));
+    assert(strlen(account) == BRIDGE_ACCOUNT_LIMIT);
+    snprintf(request, sizeof(request), "%sa%s", header, longest);
+    assert(!bridge_parse_request((const unsigned char *)request, strlen(request), &port, nonce, account));
+    /* A bad header still fails, name or not. */
+    snprintf(request, sizeof(request), "x%sWoW2\n", header + 1);
+    assert(!bridge_parse_request((const unsigned char *)request, strlen(request), &port, nonce, account));
+}
+
 static void test_frames_and_tokens(void) {
     unsigned char bytes[4];
     const uint32_t values[] = {0, 1, 255, 256, 65535, 65536, 0x12345678, UINT32_MAX};
@@ -103,6 +138,7 @@ static void test_arguments(void) {
 
 int main(void) {
     test_config();
+    test_request();
     test_frames_and_tokens();
     test_arguments();
     puts("Session bridge protocol tests passed");
