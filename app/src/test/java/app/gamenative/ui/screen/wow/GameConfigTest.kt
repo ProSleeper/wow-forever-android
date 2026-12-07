@@ -75,10 +75,17 @@ class GameConfigTest {
     }
 
     @Test
-    fun noAccountListYet_listsNothing() {
+    fun noAccountListYet_writesJustThePickedAccount() {
         val root = install("kr")
+        assertEquals(GameAccount.DEFAULT_NAMES, GameAccount.choices(root))
         ensureGameConfig(root, "1920x1080", null, "WoW2")
-        assertEquals(emptyList<String>(), GameAccount.listed(root))
+        assertEquals(listOf("SET accountList \"!WoW2|\""), accountList(root))
+    }
+
+    @Test
+    fun noAccountListYet_andAuto_writesNothing() {
+        val root = install("kr")
+        ensureGameConfig(root, "1920x1080", null, null)
         assertEquals(emptyList<String>(), accountList(root))
     }
 }

@@ -118,8 +118,8 @@ fun WoWForeverScreen(
     var wineEsync by remember { mutableStateOf(WineEsync.enabled(context)) }
     var importedDrivers by remember { mutableStateOf(GpuDriver.imported(context, BUNDLED_DRIVERS)) }
     var gpuDriver by remember { mutableStateOf(GpuDriver.selected(context, gpu.driver, BUNDLED_DRIVERS)) }
-    // WoW lists the game accounts in Config.wtf after the first login, and may add one at any login.
-    val gameAccounts = remember(gamePath, files, isLaunching) { GameAccount.listed(File(gamePath)) }
+    // The game accounts WoW listed in Config.wtf, or Battle.net's usual names when it listed none (password login).
+    val gameAccounts = remember(gamePath, files, isLaunching) { GameAccount.choices(File(gamePath)) }
     var gameAccount by remember { mutableStateOf(GameAccount.saved(context)) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
@@ -645,23 +645,21 @@ fun WoWForeverScreen(
                             GpuDriver.select(context, it.takeIf { d -> d != gpu.driver })
                             gpuDriver = it
                         }
-                        // Only worth a menu with more than one game account on the Battle.net login.
-                        if (gameAccounts.size > 1) {
-                            OptionMenu(
-                                "Game account: ${gameAccount ?: "Auto"}",
-                                Icons.Default.Person,
-                                listOf<String?>(null) + gameAccounts,
-                                gameAccount,
-                                { it ?: "Auto (the one WoW chose last)" },
-                                !isLaunching,
-                            ) {
-                                GameAccount.save(context, it)
-                                gameAccount = it
-                                SnackbarManager.show(
-                                    if (it == null) "WoW picks the game account itself again."
-                                    else "WoW starts with $it chosen from the next launch.",
-                                )
-                            }
+                        OptionMenu(
+                            "Game account: ${gameAccount ?: "Auto"}",
+                            Icons.Default.Person,
+                            // A saved pick stays listed even if WoW's own list later leaves it out.
+                            (listOf<String?>(null) + gameAccounts + gameAccount).distinct(),
+                            gameAccount,
+                            { it ?: "Auto (WoW asks as usual)" },
+                            !isLaunching,
+                        ) {
+                            GameAccount.save(context, it)
+                            gameAccount = it
+                            SnackbarManager.show(
+                                if (it == null) "WoW picks the game account itself again."
+                                else "WoW starts with $it chosen from the next launch.",
+                            )
                         }
                         OptionMenu("Aspect: ${aspectMode.label}", Icons.Default.AspectRatio, AspectMode.entries, aspectMode, { it.label }, !isLaunching) {
                             AspectMode.save(context, it)
@@ -1574,9 +1572,7 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
 
     val original = configWtf.readLines()
     // The game account picked in the launcher, marked as WoW's chosen one (see GameAccount).
-    val chosenAccount = gameAccount?.let { account ->
-        GameAccount.accountListValue(original)?.let { GameAccount.markChosen(it, account) }
-    }
+    val chosenAccount = gameAccount?.let { GameAccount.valueFor(original, it) }
     val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${portalFor(region, root)}\"") +
         RESOLUTION_KEYS.associateWith { "\"$screenSize\"" } +
         listOfNotNull(chosenAccount?.let { GameAccount.CONFIG_KEY to "\"$it\"" })

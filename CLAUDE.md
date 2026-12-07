@@ -287,6 +287,11 @@
   건드리지 않는다. 선택 창을 아예 건너뛰는지, 미리 골라만 두는지는 확인 안 됨(근거는 2012년 인벤 글뿐). 비밀번호는
   저장하지 않는다. 단위 테스트(GameConfigTest 3개 추가)와 컴파일까지만 확인했고 커밋만 했다(푸시 안 함).
   참고: `WowMachineIdentityTest` 1개와 `BattleNetBrowserLoginTest` 9개는 이 변경 전부터 실패한다.
+  - 같은 날 수정: 사용자의 실제 `Config.wtf`에는 `accountList`(와 `accountName`)가 아예 없었다. 사용자는 런처의 "Password
+    login"(login.txt 자동 로그인)을 쓰는데, 이 경로에선 와우가 계정 목록을 남기지 않는 것으로 보인다. 그래서 메뉴를 항상
+    보이게 하고, 목록이 없으면 배틀넷 기본 이름 WoW1~WoW5를 보여 준다. 고르면 목록이 없을 때 `SET accountList "!WoW2|"`
+    처럼 그 계정만 써 넣는다(`GameAccount.valueFor`). 와우가 이 줄을 login.txt 로그인에서도 읽는지는 미확인.
+  - 제목 아래 버전 표시(`262b2c1`)는 사용자 요청으로 되돌렸다(`30c279f`). "App Build" 줄에 이미 버전이 있다.
 - 2026-12-07: 빌드 #74가 원작 합치기 단계에서 충돌로 실패했다. 원작(2.4.9-rc1, 대만 포털 수정 `portalFor`, 패드 사용 중
   커서 숨기기 등)을 손으로 합쳤다. 충돌은 `ensureGameConfig`의 forced 줄 하나뿐이었고, 원작의 `portalFor`와 우리의
   게임 계정(accountList)을 둘 다 살렸다. Windows에서는 `com.winlator`의 심볼릭 링크·경로(`:`) 관련 테스트 10개가 환경
