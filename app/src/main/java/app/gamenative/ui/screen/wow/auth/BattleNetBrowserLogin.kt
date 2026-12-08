@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gamenative.PluviaApp
 import app.gamenative.events.AndroidEvent
@@ -331,6 +332,13 @@ internal fun BattleNetBrowserLoginHost() {
         )
         else -> AlertDialog(
             onDismissRequest = { BattleNetBrowserLogin.abort(current) },
+            // Cancelling closes the whole launch, so while sign-in is under way only the Cancel button does it: a tap
+            // beside this small dialog, a back swipe or pulling down the notification shade sent the player back to
+            // the launcher (WFA, 2026-12-08). A failure is over already, so it still closes either way.
+            properties = DialogProperties(
+                dismissOnBackPress = current is BattleNetBrowserLogin.Ui.Failed,
+                dismissOnClickOutside = current is BattleNetBrowserLogin.Ui.Failed,
+            ),
             title = { Text("Battle.net browser login") },
             text = { Text(when (current) {
                 is BattleNetBrowserLogin.Ui.Waiting -> current.text

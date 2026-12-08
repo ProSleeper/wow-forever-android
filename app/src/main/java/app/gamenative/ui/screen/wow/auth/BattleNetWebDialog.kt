@@ -159,7 +159,16 @@ internal fun BattleNetWebDialog(
             cancelCallback()
         }
     }
-    Dialog(onDismissRequest = cancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // Only the Cancel button cancels: a stray back swipe or a touch at the screen edge while pulling down the
+    // notification shade closed the whole launch and sent the player back to the launcher (WFA, 2026-12-08).
+    Dialog(
+        onDismissRequest = cancel,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column {
                 Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

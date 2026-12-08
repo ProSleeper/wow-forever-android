@@ -332,6 +332,11 @@
     남김). 메뉴는 브라우저 로그인이 켜져 있을 때만 보이고 Auto / 저장한 이름 / "Type the name…"만 있다.
     Password login(login.txt)에서는 계정 지정이 안 된다. 원작에 올려 볼 만한 것: ARM64 빌드는 원작엔 이미 있고,
     `RegFlushKey` 실패를 치명적으로 보지 않는 수정과 GAME_ACCOUNT 전달은 원작에 없다.
+- 2026-12-08: 브라우저 로그인이 잘 되고 재접속도 된다고 사용자가 확인했다. 다만 로그인 진행 중 알림창을 내리거나
+  다른 곳을 누르면 런처로 돌아갔다. 원인: 진행 안내 창(AlertDialog, `BattleNetBrowserLoginHost`)과 로그인 웹 창
+  (`BattleNetWebDialog`)이 바깥 터치·뒤로 가기를 `abort`(= 취소 + `ForceCloseApp`)로 처리했다(원작 동작). 진행 중에는
+  `dismissOnBackPress`/`dismissOnClickOutside`를 끄고 Cancel 버튼으로만 취소되게 했다. 실패 안내 창은 그대로 닫힌다.
+  컴파일만 확인, 폰 확인 전.
 - 2026-12-07: 빌드 #74가 원작 합치기 단계에서 충돌로 실패했다. 원작(2.4.9-rc1, 대만 포털 수정 `portalFor`, 패드 사용 중
   커서 숨기기 등)을 손으로 합쳤다. 충돌은 `ensureGameConfig`의 forced 줄 하나뿐이었고, 원작의 `portalFor`와 우리의
   게임 계정(accountList)을 둘 다 살렸다. Windows에서는 `com.winlator`의 심볼릭 링크·경로(`:`) 관련 테스트 10개가 환경
