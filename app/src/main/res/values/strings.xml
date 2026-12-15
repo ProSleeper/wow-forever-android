@@ -623,8 +623,8 @@
     <!-- Radial Menu -->
     <string name="radial_menu">Radial Menu</string>
     <string name="wow_touch_layout_switch">Switch layout: virtual pad / WoW touch</string>
-    <string name="wow_touch_layout_on">WoW touch layout. Bar 1 sends 1–=, bar 2 sends Alt+1–=. Pick the same item again for the virtual pad.</string>
-    <string name="wow_touch_layout_off">Back to your virtual pad layout.</string>
+    <string name="wow_touch_layout_on">WoW touch layout. Bar 1 sends 1–=, bar 2 sends Alt+1–=. Pick the same item again for the virtual pad. WoW shows its PC action bars after the game restarts.</string>
+    <string name="wow_touch_layout_off">Back to your virtual pad layout. WoW shows its gamepad bars after the game restarts.</string>
     <string name="wow_touch_layout_failed">Could not make the WoW touch layout.</string>
     <string name="radial_menu_settings_title">Radial Menu</string>
     <string name="radial_menu_cancel">Cancel</string>
