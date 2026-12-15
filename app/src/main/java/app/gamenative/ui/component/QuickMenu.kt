@@ -119,7 +119,6 @@ object QuickMenuAction {
     const val SHOOTER_MODE = 9
     const val RADIAL_MENU = 10
     const val GYRO = 11
-    const val WOW_TOUCH_LAYOUT = 12
 }
 
 private object QuickMenuTab {
@@ -408,14 +407,6 @@ fun QuickMenu(
                 id = QuickMenuAction.SHOOTER_MODE,
                 icon = Icons.Default.Gamepad,
                 labelResId = R.string.shooter_mode_toggle,
-                accentColor = PluviaTheme.colors.accentPurple,
-            )
-        )
-        add(
-            QuickMenuItem(
-                id = QuickMenuAction.WOW_TOUCH_LAYOUT,
-                icon = Icons.Default.TouchApp,
-                labelResId = R.string.wow_touch_layout_switch,
                 accentColor = PluviaTheme.colors.accentPurple,
             )
         )

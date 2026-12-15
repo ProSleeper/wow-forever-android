@@ -57,7 +57,6 @@ import app.gamenative.ui.screen.wow.WowClientDownloader.FLAVOR_DIR
 import app.gamenative.ui.screen.wow.WowClientDownloader.LEGACY_FLAVOR_DIR
 import app.gamenative.ui.screen.wow.WowClientDownloader.LEGACY_PRODUCT
 import app.gamenative.ui.screen.wow.WowClientDownloader.TARGET_PRODUCT
-import app.gamenative.ui.screen.xserver.WowTouchLayout
 import app.gamenative.ui.theme.WowBackgroundGradient
 import app.gamenative.ui.theme.WowBronze
 import app.gamenative.ui.theme.WowError
@@ -1487,11 +1486,8 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
     installBundledComponents(context, onStatus)
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
-    val containerManager = ContainerManager(context)
-    // Read before the container is reloaded below; the layout picked in game decides WoW's HUD for this launch.
-    val touchLayout = containerManager.getContainerById(CONTAINER_ID)?.let(WowTouchLayout::isActive) ?: false
     try {
-        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context), touchLayout)
+        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context))
     } catch (e: Exception) {
         if (e.isPermissionDenied()) throw StorageAccessDeniedException(e)
         throw e
@@ -1508,6 +1504,7 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
     }
 
     onStatus("Configuring ${gpu.label} container...")
+    val containerManager = ContainerManager(context)
     val tuDebug = GpuTiling.tuDebug(gpu.tuDebug, GpuTiling.enabled(context))
     val driver = GpuDriver.selected(context, gpu.driver, BUNDLED_DRIVERS)
     val esync = WineEsync.envValue(WineEsync.enabled(context))
@@ -1598,12 +1595,7 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "accessibilityScreenNarrationEnabled" to "\"0\"",
 )
 
-/** WoW's HUD style: "1" is the gamepad HUD (bars swapped with LT/RT), "0" the PC action bars. Gamepad input stays on. */
-private const val INTERFACE_STYLE_KEY = "InputDeviceInterfaceStyle"
-
-internal fun interfaceStyleFor(touchLayout: Boolean) = if (touchLayout) "\"0\"" else "\"1\""
-
-internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?, touchLayout: Boolean = false) {
+internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?) {
     val flavorDir = File(root, FLAVOR_DIR)
     flavorDir.mkdirs()
     val flavorInfo = File(flavorDir, ".flavor.info")
@@ -1631,13 +1623,8 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
     }
 
     val original = configWtf.readLines()
-    // The HUD follows WFA's on-screen layout: the WoW touch layout's cells sit over the PC action bars, the
-    // virtual pad uses WoW's gamepad HUD. WoW reads this only at startup, so a switch in game applies next launch.
-    val forced = mapOf(
-        "gxApi" to CONFIG_DEFAULTS.getValue("gxApi"),
-        "portal" to "\"${portalFor(region, root)}\"",
-        INTERFACE_STYLE_KEY to interfaceStyleFor(touchLayout),
-    ) + RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
+    val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${portalFor(region, root)}\"") +
+        RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
     val forcedLines = forced.map { (key, value) -> "SET $key $value" }
     if (!original.containsAll(forcedLines)) {
         val kept = original.filterNot { line -> forced.keys.any { line.startsWith("SET $it ", ignoreCase = true) } }

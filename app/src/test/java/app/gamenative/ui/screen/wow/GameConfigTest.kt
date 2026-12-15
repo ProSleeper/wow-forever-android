@@ -66,27 +66,6 @@ class GameConfigTest {
         )
     }
 
-    private fun interfaceStyle(root: File) = configWtf(root).readLines().filter { it.startsWith("SET InputDeviceInterfaceStyle ") }
-
-    @Test
-    fun touchLayout_showsPcActionBars_padLayout_showsGamepadHud() {
-        val root = install("kr", "SET InputDeviceInterfaceStyle \"1\"\nSET GamePadEnable \"1\"\n")
-        ensureGameConfig(root, "1920x1080", null, touchLayout = true)
-        assertEquals(listOf("SET InputDeviceInterfaceStyle \"0\""), interfaceStyle(root))
-        // Gamepad input stays on, so the on-screen stick still moves the character.
-        assertEquals(1, configWtf(root).readLines().count { it == "SET GamePadEnable \"1\"" })
-
-        ensureGameConfig(root, "1920x1080", null, touchLayout = false)
-        assertEquals(listOf("SET InputDeviceInterfaceStyle \"1\""), interfaceStyle(root))
-    }
-
-    @Test
-    fun newConfig_padLayout_usesGamepadHud() {
-        val root = install("kr")
-        ensureGameConfig(root, "1920x1080", null)
-        assertEquals(listOf("SET InputDeviceInterfaceStyle \"1\""), interfaceStyle(root))
-    }
-
     @Test
     fun typedName_thatTheHelperWouldRefuse_isRefused() {
         assertEquals("bbb", GameAccount.cleanName("  bbb "))

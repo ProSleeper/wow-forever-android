@@ -630,10 +630,6 @@
     </plurals>
     <!-- Bionic FG (AI) Frame Generation -->
     <string name="radial_menu">방사형 메뉴</string>
-    <string name="wow_touch_layout_switch">배치 바꾸기: 가상 패드 / WoW 터치</string>
-    <string name="wow_touch_layout_on">WoW 터치 배치입니다. 단축바 1은 1~=, 단축바 2는 Alt+1~= 키를 보냅니다. 같은 항목을 다시 누르면 가상 패드로 돌아갑니다. 와우 단축바 화면(PC식)은 게임을 다시 켜면 바뀝니다.</string>
-    <string name="wow_touch_layout_off">원래 가상 패드 배치로 돌아왔습니다. 와우 단축바 화면(패드식)은 게임을 다시 켜면 바뀝니다.</string>
-    <string name="wow_touch_layout_failed">WoW 터치 배치를 만들지 못했습니다.</string>
     <string name="radial_menu_settings_title">방사형 메뉴</string>
     <string name="radial_menu_cancel">취소</string>
     <string name="radial_menu_slot_count">슬롯</string>

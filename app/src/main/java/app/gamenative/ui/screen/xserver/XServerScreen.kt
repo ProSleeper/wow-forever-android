@@ -1358,35 +1358,6 @@ fun XServerScreen(
                 PluviaApp.radialMenuCoordinator?.showSettingsDialog() == true
             }
 
-            QuickMenuAction.WOW_TOUCH_LAYOUT -> {
-                val manager = PluviaApp.inputControlsManager ?: InputControlsManager(context)
-                val icView = PluviaApp.inputControlsView
-                val profile = WowTouchLayout.switch(
-                    context,
-                    container,
-                    manager,
-                    icView?.maxWidth ?: 0,
-                    icView?.maxHeight ?: 0,
-                )
-                if (profile == null) {
-                    SnackbarManager.show(context.getString(R.string.wow_touch_layout_failed))
-                } else {
-                    val winHandler = xServerView?.getxServer()?.winHandler
-                    if (areControlsVisible && winHandler != null) {
-                        showInputControls(profile, winHandler, container)
-                    } else {
-                        PluviaApp.radialMenuCoordinator?.setProfile(profile)
-                    }
-                    physicalControllerHandler?.setProfile(profile)
-                    SnackbarManager.show(
-                        context.getString(
-                            if (WowTouchLayout.isActive(container)) R.string.wow_touch_layout_on else R.string.wow_touch_layout_off,
-                        ),
-                    )
-                }
-                true
-            }
-
             QuickMenuAction.PERFORMANCE_HUD -> {
                 val enabled = !isPerformanceHudEnabled
                 isPerformanceHudEnabled = enabled
