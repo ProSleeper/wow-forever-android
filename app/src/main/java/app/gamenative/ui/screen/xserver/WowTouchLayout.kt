@@ -34,9 +34,11 @@ internal object WowTouchLayout {
     /**
      * Bumped when the cells change; an older touch profile is then made again.
      * 2 = PadGrid's 4 x 8 rows. 3 = the user's own pad buttons kept, cells corrected for the
-     * editor's snapping (they sat about 14 px too high on the Fold7).
+     * editor's snapping. 4 = cells pinned to the game picture (anchorX/anchorY/anchorWidth, placed
+     * from the live view at every load): version 3 still sat about 14 px high and 11-17 px left on
+     * the Fold7, matching a view about 2163 x 1932 when the elements were loaded.
      */
-    const val LAYOUT_VERSION = "3"
+    const val LAYOUT_VERSION = "4"
 
     /** Fold7 inner screen, used only when the view has no size yet. */
     private const val FALLBACK_WIDTH = 2184
@@ -92,6 +94,9 @@ internal object WowTouchLayout {
         }
     }
 
+    /** True when the container has a touch layout made before (to offer a reset). */
+    fun exists(container: Container): Boolean = container.getExtra(TOUCH_KEY, "").isNotEmpty()
+
     fun isActive(container: Container): Boolean {
         val touchId = container.getExtra(TOUCH_KEY, "")
         return touchId.isNotEmpty() && container.getExtra(PROFILE_KEY, "0") == touchId
@@ -100,7 +105,8 @@ internal object WowTouchLayout {
     /**
      * Moves the container to the other layout and returns the profile now in use, or null if the
      * touch profile could not be made (then nothing changed). [viewWidth] and [viewHeight] are the
-     * input-controls view's real size in pixels (not its snapped max size).
+     * input-controls view's real size in pixels (not its snapped max size); [gameAspect] is the game
+     * screen's width over height (the X screen, which is PadGrid's UIParent), 0 if not known.
      */
     fun switch(
         context: Context,
@@ -108,6 +114,7 @@ internal object WowTouchLayout {
         manager: InputControlsManager,
         viewWidth: Int,
         viewHeight: Int,
+        gameAspect: Float = 0f,
     ): ControlsProfile? {
         val current = container.getExtra(PROFILE_KEY, "0")
         val next = if (isActive(container)) {
@@ -118,7 +125,7 @@ internal object WowTouchLayout {
             val old = container.getExtra(TOUCH_KEY, "").toIntOrNull()?.let(manager::getProfile)
             val upToDate = container.getExtra(VERSION_KEY, "") == LAYOUT_VERSION
             val touch = old?.takeIf { upToDate }
-                ?: create(context, manager, current.toIntOrNull() ?: 0, viewWidth, viewHeight)?.also {
+                ?: create(context, manager, current.toIntOrNull() ?: 0, viewWidth, viewHeight, gameAspect)?.also {
                     old?.let(manager::removeProfile)
                 }
                 ?: return null
@@ -132,37 +139,77 @@ internal object WowTouchLayout {
         return next
     }
 
+    /**
+     * Makes the touch layout again from the pad layout (the one to go back to, or the current one
+     * when the pad is in use), so buttons deleted or moved in the touch layout come back. Keeps
+     * whichever layout is in use: returns the profile now in use, or null if nothing changed.
+     */
+    fun reset(
+        context: Context,
+        container: Container,
+        manager: InputControlsManager,
+        viewWidth: Int,
+        viewHeight: Int,
+        gameAspect: Float = 0f,
+    ): ControlsProfile? {
+        val active = isActive(container)
+        val padId = if (active) container.getExtra(PAD_KEY, "0") else container.getExtra(PROFILE_KEY, "0")
+        val old = container.getExtra(TOUCH_KEY, "").toIntOrNull()?.let(manager::getProfile)
+        val touch = create(context, manager, padId.toIntOrNull() ?: 0, viewWidth, viewHeight, gameAspect) ?: return null
+        old?.let(manager::removeProfile)
+        container.putExtra(VERSION_KEY, LAYOUT_VERSION)
+        container.putExtra(PAD_KEY, padId)
+        container.putExtra(TOUCH_KEY, touch.id.toString())
+        if (active) container.putExtra(PROFILE_KEY, touch.id.toString())
+        container.saveData()
+        return if (active) touch else manager.getProfile(padId.toIntOrNull() ?: 0) ?: manager.getProfile(0)
+    }
+
+    /**
+     * At game start: when the touch layout is in use but was made by an older [LAYOUT_VERSION],
+     * makes it again (see [reset]) so the fix reaches the phone without switching back and forth.
+     */
+    fun upgradeIfOld(context: Context, container: Container, manager: InputControlsManager, gameAspect: Float) {
+        if (!isActive(container) || container.getExtra(VERSION_KEY, "") == LAYOUT_VERSION) return
+        reset(context, container, manager, 0, 0, gameAspect)
+    }
+
+    /** Width over height of a "WxH" screen size, or 0. */
+    fun aspectOf(screenSize: String?): Float {
+        val parts = screenSize?.split("x")?.mapNotNull { it.trim().toIntOrNull() } ?: return 0f
+        return if (parts.size == 2 && parts[0] > 0 && parts[1] > 0) parts[0].toFloat() / parts[1] else 0f
+    }
+
     private fun create(
         context: Context,
         manager: InputControlsManager,
         padId: Int,
         viewWidth: Int,
         viewHeight: Int,
+        gameAspect: Float = 0f,
     ): ControlsProfile? {
         val source = manager.getProfile(padId) ?: manager.getProfile(0) ?: manager.getProfiles(false).firstOrNull()
         val pad = source?.let {
             runCatching { JSONObject(FileUtils.readString(ControlsProfile.getProfileFile(context, it.id))) }.getOrNull()
         }
-        return manager.importProfile(profileJson(pad, viewWidth, viewHeight))
+        return manager.importProfile(profileJson(pad, viewWidth, viewHeight, gameAspect))
     }
 
     /** The pad profile [pad] (all of it) with the 28 cells added after its own elements. */
-    fun profileJson(pad: JSONObject?, viewWidth: Int, viewHeight: Int): JSONObject {
+    fun profileJson(pad: JSONObject?, viewWidth: Int, viewHeight: Int, gameAspect: Float = 0f): JSONObject {
         val data = pad?.let { JSONObject(it.toString()) } ?: JSONObject().put("cursorSpeed", 1.0)
         data.put("id", 0)
         data.put("name", PROFILE_NAME)
         data.remove("template")
         val elements = data.optJSONArray("elements") ?: JSONArray()
-        val cells = elementsJson(viewWidth, viewHeight)
+        val cells = elementsJson(viewWidth, viewHeight, gameAspect)
         for (i in 0 until cells.length()) elements.put(cells.getJSONObject(i))
         data.put("elements", elements)
         return data
     }
 
-    /** PadGrid's slots, bottom row first. */
-    fun cells(viewWidth: Int, viewHeight: Int): List<Cell> {
-        val grid = Grid.of(viewWidth, viewHeight)
-        val aspect = grid.width.toFloat() / grid.height
+    /** PadGrid's slots, bottom row first, as fractions of a screen [aspect] (width over height) wide. */
+    fun cells(aspect: Float): List<Cell> {
         val half = CELL / 2
         val bottom = 1f - MARGIN - half * aspect
         return ROW_KEYS.flatMapIndexed { row, keys ->
@@ -172,12 +219,20 @@ internal object WowTouchLayout {
         }
     }
 
-    /** The cells as profile elements, corrected for the editor's grid so they land on [cells] to the pixel. */
-    fun elementsJson(viewWidth: Int, viewHeight: Int): JSONArray {
+    /**
+     * The cells as profile elements. Each is pinned to its slot on the game picture (anchorX,
+     * anchorY, anchorWidth: read by ControlsProfile.loadElements, placed from the live view at
+     * every load), worked out for [gameAspect] (the view's own when 0). x, y and scale are the same
+     * spot for a [viewWidth] x [viewHeight] view and the editor's grid, for anything that reads the
+     * profile without the anchors.
+     */
+    fun elementsJson(viewWidth: Int, viewHeight: Int, gameAspect: Float = 0f): JSONArray {
         val grid = Grid.of(viewWidth, viewHeight)
         val scale = CELL * grid.width / 2 / grid.squareHalf
+        val viewCells = cells(grid.width.toFloat() / grid.height)
+        val gameCells = if (gameAspect > 0f) cells(gameAspect) else viewCells
         val array = JSONArray()
-        for (cell in cells(viewWidth, viewHeight)) {
+        for ((cell, pin) in viewCells.zip(gameCells)) {
             val bindings = listOf(BindingCombo.of(cell.key), BindingCombo.none(), BindingCombo.none(), BindingCombo.none())
             array.put(
                 JSONObject()
@@ -190,7 +245,10 @@ internal object WowTouchLayout {
                     .put("toggleSwitch", false)
                     .put("text", CELL_TEXT)
                     .put("iconId", 0)
-                    .put("buttonOpacity", CELL_OPACITY.toDouble()),
+                    .put("buttonOpacity", CELL_OPACITY.toDouble())
+                    .put("anchorX", pin.x.toDouble())
+                    .put("anchorY", pin.y.toDouble())
+                    .put("anchorWidth", CELL.toDouble()),
             )
         }
         return array

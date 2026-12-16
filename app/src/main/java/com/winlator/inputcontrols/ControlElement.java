@@ -78,6 +78,9 @@ public class ControlElement {
     private BindingCombo[] bindings = {BindingCombo.none(), BindingCombo.none(), BindingCombo.none(), BindingCombo.none()};
     private Object[] bindingSources = createBindingSources(bindings.length);
     private float scale = 1.0f;
+    private float anchorX = Float.NaN;
+    private float anchorY = Float.NaN;
+    private float anchorWidth = Float.NaN;
     private short x;
     private short y;
     private boolean selected = false;
@@ -482,6 +485,43 @@ public class ControlElement {
 
     public void setScale(float scale) {
         this.scale = scale;
+        anchorWidth = Float.NaN;
+        boundingBoxNeedsUpdate = true;
+    }
+
+    /**
+     * Pins a button to a spot on the game picture: center ([x], [y]) and width ([width], or NaN to
+     * keep the scale) as fractions of it. The spot is worked out again from the live view every
+     * time the profile loads, so it does not drift with the editor's snapping or a stale view
+     * size. Used by the WoW touch cells, which must sit on the PadGrid addon's slots.
+     */
+    public void setAnchor(float x, float y, float width) {
+        anchorX = x;
+        anchorY = y;
+        anchorWidth = width;
+    }
+
+    /** Called when the user moves the button by hand: from then on it stays where it was put. */
+    public void clearAnchor() {
+        anchorX = Float.NaN;
+        anchorY = Float.NaN;
+        anchorWidth = Float.NaN;
+    }
+
+    public boolean hasAnchor() {
+        return !Float.isNaN(anchorX) && !Float.isNaN(anchorY);
+    }
+
+    /** Moves (and, with an anchor width, sizes) the button onto its anchor inside [frame], in view pixels. */
+    public void applyAnchor(android.graphics.RectF frame, int viewWidth) {
+        if (!hasAnchor() || frame.width() <= 0 || frame.height() <= 0) return;
+        x = (short)Math.round(frame.left + anchorX * frame.width());
+        y = (short)Math.round(frame.top + anchorY * frame.height());
+        if (!Float.isNaN(anchorWidth) && type == Type.BUTTON && (shape == Shape.SQUARE || shape == Shape.CIRCLE)) {
+            int snappingSize = viewWidth / 100;
+            int baseHalf = shape == Shape.SQUARE ? (int)(snappingSize * 2.5f) : snappingSize * 3;
+            if (baseHalf > 0) scale = anchorWidth * frame.width() / 2f / baseHalf;
+        }
         boundingBoxNeedsUpdate = true;
     }
 
@@ -1175,6 +1215,11 @@ public class ControlElement {
             if (buttonStrokeScale != DEFAULT_BUTTON_STROKE_SCALE) elementJSONObject.put("buttonStrokeScale", (double)buttonStrokeScale);
             if (type == Type.BUTTON && lookThrough != null) elementJSONObject.put("lookThrough", lookThrough);
             if (type == Type.BUTTON && !shooterLookThrough) elementJSONObject.put("shooterLookThrough", false);
+            if (hasAnchor()) {
+                elementJSONObject.put("anchorX", (double)anchorX);
+                elementJSONObject.put("anchorY", (double)anchorY);
+                if (!Float.isNaN(anchorWidth)) elementJSONObject.put("anchorWidth", (double)anchorWidth);
+            }
 
             return elementJSONObject;
         }

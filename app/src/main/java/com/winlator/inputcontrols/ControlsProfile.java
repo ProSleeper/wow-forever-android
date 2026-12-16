@@ -346,6 +346,14 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 element.setX((int)(elementJSONObject.getDouble("x") * inputControlsView.getMaxWidth()));
                 element.setY((int)(elementJSONObject.getDouble("y") * inputControlsView.getMaxHeight()));
                 element.setScale((float)elementJSONObject.getDouble("scale"));
+                if (elementJSONObject.has("anchorX") && elementJSONObject.has("anchorY")) {
+                    element.setAnchor(
+                        (float)elementJSONObject.getDouble("anchorX"),
+                        (float)elementJSONObject.getDouble("anchorY"),
+                        (float)elementJSONObject.optDouble("anchorWidth", Double.NaN)
+                    );
+                    element.applyAnchor(inputControlsView.getGameFrame(), inputControlsView.getWidth());
+                }
                 element.setText(elementJSONObject.getString("text"));
                 element.setIconId(elementJSONObject.getInt("iconId"));
                 if (elementJSONObject.has("range")) element.setRange(ControlElement.Range.valueOf(elementJSONObject.getString("range")));

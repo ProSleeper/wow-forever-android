@@ -156,4 +156,25 @@ class WowTouchLayoutTest {
         assertEquals(28, touch.getJSONArray("elements").length())
         assertEquals(1.0, touch.getDouble("cursorSpeed"), 0.0)
     }
+
+    @Test
+    fun anchors_useTheGameScreensShape_notTheViews() {
+        // Made in a view that looked 2163 x 1932: the anchors still follow the game (X screen) shape.
+        val elements = WowTouchLayout.elementsJson(2163, 1932, gameAspect = 1012f / 912f)
+        val bottomLeft = elements.getJSONObject(0)
+        assertEquals(0.5320, bottomLeft.getDouble("anchorX"), 0.0006)
+        assertEquals(0.9489, bottomLeft.getDouble("anchorY"), 0.0006)
+        val topLeft = elements.getJSONObject(20)
+        assertEquals(BindingCombo.of(Binding.KEY_BRACKET_LEFT), BindingCombo.fromJsonValue(topLeft.getJSONArray("bindings").get(0)))
+        assertEquals(0.7159, topLeft.getDouble("anchorY"), 0.0006)
+        assertEquals(0.056, topLeft.getDouble("anchorWidth"), 0.0001)
+    }
+
+    @Test
+    fun aspectOf_readsAScreenSize() {
+        assertEquals(1012f / 912f, WowTouchLayout.aspectOf("1012x912"), 0.0001f)
+        assertEquals(0f, WowTouchLayout.aspectOf("bad"), 0f)
+        assertEquals(0f, WowTouchLayout.aspectOf(null), 0f)
+        assertEquals(0f, WowTouchLayout.aspectOf("0x900"), 0f)
+    }
 }

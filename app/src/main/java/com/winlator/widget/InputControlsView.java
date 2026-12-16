@@ -13,6 +13,7 @@ import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.RectF;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.KeyEvent;
@@ -231,10 +232,55 @@ public class InputControlsView extends View {
         return snappingSize;
     }
 
+    /**
+     * Where the game picture is, in this view's pixels: the renderer view's place relative to this
+     * one, with the X screen fitted into it the way ViewTransformation does (centered, aspect kept,
+     * or stretched in fullscreen). Falls back to the whole view when the game view is not laid
+     * out yet or the picture's center is not in this view (portrait, where the controls sit below it).
+     */
+    public RectF getGameFrame() {
+        RectF whole = new RectF(0, 0, getWidth(), getHeight());
+        try {
+            if (xServer == null || xServer.getRenderer() == null) return whole;
+            Object rendererView = xServer.getRenderer().getRendererView();
+            if (!(rendererView instanceof View)) return whole;
+            View game = (View)rendererView;
+            int gameWidth = game.getWidth();
+            int gameHeight = game.getHeight();
+            int screenWidth = xServer.screenInfo.width;
+            int screenHeight = xServer.screenInfo.height;
+            if (gameWidth <= 0 || gameHeight <= 0 || screenWidth <= 0 || screenHeight <= 0 || !isAttachedToWindow() || !game.isAttachedToWindow()) {
+                return whole;
+            }
+            int[] gameAt = new int[2];
+            int[] selfAt = new int[2];
+            game.getLocationInWindow(gameAt);
+            getLocationInWindow(selfAt);
+            float pictureWidth = gameWidth;
+            float pictureHeight = gameHeight;
+            if (!xServer.getRenderer().isFullscreen()) {
+                float fit = Math.min((float)gameWidth / screenWidth, (float)gameHeight / screenHeight);
+                pictureWidth = screenWidth * fit;
+                pictureHeight = screenHeight * fit;
+            }
+            float left = gameAt[0] - selfAt[0] + (gameWidth - pictureWidth) * 0.5f;
+            float top = gameAt[1] - selfAt[1] + (gameHeight - pictureHeight) * 0.5f;
+            RectF frame = new RectF(left, top, left + pictureWidth, top + pictureHeight);
+            return whole.contains(frame.centerX(), frame.centerY()) ? frame : whole;
+        }
+        catch (RuntimeException e) {
+            return whole;
+        }
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (profile != null && profile.isElementsLoaded() && oldw > 0 && w != oldw) {
+        // onDraw sets this too, but elements loaded here must already see the new size.
+        if (w > 0) snappingSize = w / 100;
+        // A height change matters as well: positions are fractions of it (outside the editor,
+        // where reloading would drop unsaved moves).
+        if (profile != null && profile.isElementsLoaded() && oldw > 0 && (w != oldw || (h != oldh && !editMode))) {
             cancelTouchRouting();
             profile.loadElements(this);
         }
@@ -1403,8 +1449,16 @@ public class InputControlsView extends View {
                 }
                 case MotionEvent.ACTION_MOVE: {
                     if (selectedElement != null) {
-                        selectedElement.setX((int)Mathf.roundTo(event.getX() - offsetX, snappingSize));
-                        selectedElement.setY((int)Mathf.roundTo(event.getY() - offsetY, snappingSize));
+                        float targetX = event.getX() - offsetX;
+                        float targetY = event.getY() - offsetY;
+                        if (selectedElement.hasAnchor()) {
+                            // A pinned button only lets go once it is really dragged, not on a tap.
+                            if (Math.abs(targetX - selectedElement.getX()) < snappingSize
+                                && Math.abs(targetY - selectedElement.getY()) < snappingSize) break;
+                            selectedElement.clearAnchor();
+                        }
+                        selectedElement.setX((int)Mathf.roundTo(targetX, snappingSize));
+                        selectedElement.setY((int)Mathf.roundTo(targetY, snappingSize));
                         invalidate();
                     }
                     break;

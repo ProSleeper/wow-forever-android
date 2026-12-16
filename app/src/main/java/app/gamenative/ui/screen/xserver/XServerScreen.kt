@@ -546,6 +546,7 @@ fun XServerScreen(
     var showPhysicalControllerDialog by remember { mutableStateOf(false) }
     var showTouchGestureDialog by remember { mutableStateOf(false) }
     var showShooterModeDialog by remember(container.id) { mutableStateOf(false) }
+    var showWowTouchResetDialog by remember { mutableStateOf(false) }
     var isTouchscreenModeActive by remember { mutableStateOf(container.isTouchscreenMode) }
     var isShooterModeActive by remember(container.id) { mutableStateOf(container.isShooterMode) }
     var currentGestureConfig by remember {
@@ -1152,6 +1153,22 @@ fun XServerScreen(
         }
     }
 
+    // Puts a profile from WowTouchLayout in use (on-screen controls, radial menu, physical pad).
+    val applyWowTouchProfile: (ControlsProfile?, Int) -> Unit = { profile, doneMessage ->
+        if (profile == null) {
+            SnackbarManager.show(context.getString(R.string.wow_touch_layout_failed))
+        } else {
+            val winHandler = xServerView?.getxServer()?.winHandler
+            if (areControlsVisible && winHandler != null) {
+                showInputControls(profile, winHandler, container)
+            } else {
+                PluviaApp.radialMenuCoordinator?.setProfile(profile)
+            }
+            physicalControllerHandler?.setProfile(profile)
+            SnackbarManager.show(context.getString(doneMessage))
+        }
+    }
+
     val onQuickMenuItemSelected: (Int) -> Boolean = { itemId ->
         when (itemId) {
             QuickMenuAction.KEYBOARD -> {
@@ -1367,23 +1384,17 @@ fun XServerScreen(
                     manager,
                     icView?.width ?: 0,
                     icView?.height ?: 0,
+                    xServerView?.getxServer()?.screenInfo.aspect(),
                 )
-                if (profile == null) {
-                    SnackbarManager.show(context.getString(R.string.wow_touch_layout_failed))
-                } else {
-                    val winHandler = xServerView?.getxServer()?.winHandler
-                    if (areControlsVisible && winHandler != null) {
-                        showInputControls(profile, winHandler, container)
-                    } else {
-                        PluviaApp.radialMenuCoordinator?.setProfile(profile)
-                    }
-                    physicalControllerHandler?.setProfile(profile)
-                    SnackbarManager.show(
-                        context.getString(
-                            if (WowTouchLayout.isActive(container)) R.string.wow_touch_layout_on else R.string.wow_touch_layout_off,
-                        ),
-                    )
-                }
+                applyWowTouchProfile(
+                    profile,
+                    if (WowTouchLayout.isActive(container)) R.string.wow_touch_layout_on else R.string.wow_touch_layout_off,
+                )
+                true
+            }
+
+            QuickMenuAction.WOW_TOUCH_RESET -> {
+                showWowTouchResetDialog = true
                 true
             }
 
@@ -2386,6 +2397,9 @@ fun XServerScreen(
 
                 // Load profile for this container
                 val manager = PluviaApp.inputControlsManager
+                manager?.let {
+                    WowTouchLayout.upgradeIfOld(context, container, it, xServerView.getxServer().screenInfo.aspect())
+                }
                 val profiles = manager?.getProfiles(false) ?: listOf()
                 PrefManager.init(context)
 
@@ -2917,6 +2931,40 @@ fun XServerScreen(
                 applyMouseCursorVisibility()
                 showTouchGestureDialog = false
             },
+        )
+    }
+
+    if (showWowTouchResetDialog) {
+        val icView = PluviaApp.inputControlsView
+        val frame = icView?.gameFrame
+        val sizes = context.getString(
+            R.string.wow_touch_reset_sizes,
+            icView?.width ?: 0,
+            icView?.height ?: 0,
+            frame?.width()?.roundToInt() ?: 0,
+            frame?.height()?.roundToInt() ?: 0,
+        )
+        app.gamenative.ui.component.dialog.MessageDialog(
+            visible = true,
+            onDismissRequest = { showWowTouchResetDialog = false },
+            onDismissClick = { showWowTouchResetDialog = false },
+            onConfirmClick = {
+                showWowTouchResetDialog = false
+                val manager = PluviaApp.inputControlsManager ?: InputControlsManager(context)
+                val profile = WowTouchLayout.reset(
+                    context,
+                    container,
+                    manager,
+                    icView?.width ?: 0,
+                    icView?.height ?: 0,
+                    xServerView?.getxServer()?.screenInfo.aspect(),
+                )
+                applyWowTouchProfile(profile, R.string.wow_touch_reset_done)
+            },
+            confirmBtnText = context.getString(R.string.wow_touch_reset_confirm),
+            dismissBtnText = context.getString(android.R.string.cancel),
+            title = context.getString(R.string.wow_touch_reset),
+            message = context.getString(R.string.wow_touch_reset_message) + "\n\n" + sizes,
         )
     }
 
@@ -5017,3 +5065,7 @@ private fun setImagefsContainerVariant(context: Context, container: Container) {
     val containerVariant = container.containerVariant
     imageFs.createVariantFile(containerVariant)
 }
+
+/** Width over height of the X screen (PadGrid's UIParent), or 0. */
+private fun ScreenInfo?.aspect(): Float =
+    if (this != null && width > 0 && height > 0) width.toFloat() / height else 0f
