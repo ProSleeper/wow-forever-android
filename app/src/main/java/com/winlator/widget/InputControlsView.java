@@ -51,6 +51,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -232,6 +233,28 @@ public class InputControlsView extends View {
         return snappingSize;
     }
 
+    /** Button groups (ControlElement.getGroup) switched off: not drawn and not touchable, except in the editor. */
+    private final Set<String> hiddenGroups = new HashSet<>();
+
+    public void setGroupHidden(String group, boolean hidden) {
+        boolean changed = hidden ? hiddenGroups.add(group) : hiddenGroups.remove(group);
+        if (!changed) return;
+        if (hidden && profile != null) {
+            for (ControlElement element : profile.getElements()) {
+                if (group.equals(element.getGroup())) element.cancelTouch();
+            }
+        }
+        invalidate();
+    }
+
+    public boolean isGroupHidden(String group) {
+        return hiddenGroups.contains(group);
+    }
+
+    private boolean isHiddenElement(ControlElement element) {
+        return !editMode && element.getGroup() != null && hiddenGroups.contains(element.getGroup());
+    }
+
     /**
      * Where the game picture is, in this view's pixels: the renderer view's place relative to this
      * one, with the X screen fitted into it the way ViewTransformation does (centered, aspect kept,
@@ -310,6 +333,7 @@ public class InputControlsView extends View {
                 for (ControlElement element : profile.getElements()) {
                     // Hide STICK elements replaced by container shooter mode
                     if (isStickHiddenByShooterMode(element)) continue;
+                    if (isHiddenElement(element)) continue;
                     element.draw(canvas);
                 }
             }
@@ -1301,6 +1325,7 @@ public class InputControlsView extends View {
         for (ControlElement element : profile.getElements()) {
             // Skip hidden sticks in container shooter mode
             if (isStickHiddenByShooterMode(element)) continue;
+            if (isHiddenElement(element)) continue;
             if (element.handleTouchDown(pointerId, x, y)) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                 handled = true;
@@ -1499,6 +1524,7 @@ public class InputControlsView extends View {
                     touchpadView.setPointerButtonRightEnabled(true);
                     boolean lookThroughCandidate = false;
                     for (ControlElement element : profile.getElements()) {
+                        if (isHiddenElement(element)) continue;
                         if (element.handleTouchDown(pointerId, x, y)) {
                             performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                             handled = true;

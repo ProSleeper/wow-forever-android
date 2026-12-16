@@ -1393,6 +1393,22 @@ fun XServerScreen(
                 true
             }
 
+            QuickMenuAction.WOW_TOUCH_CELLS -> {
+                val hidden = WowTouchLayout.toggleCells(container)
+                PluviaApp.inputControlsView?.setGroupHidden(WowTouchLayout.CELL_GROUP, hidden)
+                SnackbarManager.show(
+                    context.getString(
+                        when {
+                            !WowTouchLayout.isActive(container) && hidden -> R.string.wow_touch_cells_off_later
+                            !WowTouchLayout.isActive(container) -> R.string.wow_touch_cells_on_later
+                            hidden -> R.string.wow_touch_cells_off
+                            else -> R.string.wow_touch_cells_on
+                        },
+                    ),
+                )
+                true
+            }
+
             QuickMenuAction.WOW_TOUCH_RESET -> {
                 showWowTouchResetDialog = true
                 true
@@ -2463,6 +2479,8 @@ fun XServerScreen(
                 // Set overlay opacity from preferences if needed
                 val opacity = PrefManager.getFloat("controls_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY)
                 setOverlayOpacity(opacity)
+
+                setGroupHidden(WowTouchLayout.CELL_GROUP, WowTouchLayout.cellsHidden(container))
 
                 // Set container-level shooter mode
                 setContainerShooterMode(container.isShooterMode)

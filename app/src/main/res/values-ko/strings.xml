@@ -635,6 +635,11 @@
     <string name="wow_touch_layout_off">원래 가상 패드 배치로 돌아왔습니다.</string>
     <string name="wow_touch_layout_failed">WoW 터치 배치를 만들지 못했습니다.</string>
     <string name="wow_touch_reset">WoW 터치 배치 초기화</string>
+    <string name="wow_touch_cells_toggle">WoW 터치 28칸 켜기 / 끄기</string>
+    <string name="wow_touch_cells_off">28칸을 껐습니다. WoW 터치 배치의 다른 버튼은 그대로입니다.</string>
+    <string name="wow_touch_cells_on">28칸을 다시 켰습니다.</string>
+    <string name="wow_touch_cells_off_later">WoW 터치 배치에서 28칸이 꺼진 상태로 나옵니다.</string>
+    <string name="wow_touch_cells_on_later">WoW 터치 배치에서 28칸이 켜진 상태로 나옵니다.</string>
     <string name="wow_touch_reset_message">원래 가상 패드 배치에 28칸을 더해 WoW 터치 배치를 다시 만듭니다. WoW 터치 배치에서 지우거나 옮긴 버튼이 원래대로 돌아옵니다. 원래 가상 패드 배치는 바뀌지 않습니다.</string>
     <string name="wow_touch_reset_confirm">초기화</string>
     <string name="wow_touch_reset_done">WoW 터치 배치를 다시 만들었습니다.</string>

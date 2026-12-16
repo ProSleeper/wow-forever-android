@@ -130,4 +130,36 @@ class WowTouchAnchorTest {
         assertEquals(2184f, frame.right)
         assertEquals(1968f, frame.bottom)
     }
+
+    @Test
+    fun cells_areOneGroup_thatSurvivesSaving_andOlderCellsJoinIt() {
+        val icView = view(2184, 1968)
+        val json = WowTouchLayout.profileJson(null, 2184, 1968)
+        val elements = load(json, 9005, icView)
+        assertTrue(elements.all { it.group == WowTouchLayout.CELL_GROUP })
+        assertEquals(WowTouchLayout.CELL_GROUP, elements.first().toJSONObject().getString("group"))
+
+        // Version 4 cells were saved before groups: the anchor alone marks them.
+        val cells = json.getJSONArray("elements")
+        for (i in 0 until cells.length()) cells.getJSONObject(i).remove("group")
+        assertTrue(load(json, 9006, icView).all { it.group == WowTouchLayout.CELL_GROUP })
+
+        // A pad button (no anchor, no group) is never in the group.
+        val a = JSONObject().put("type", "BUTTON").put("shape", "CIRCLE").put("x", 0.8).put("y", 0.6).put("scale", 1.0)
+            .put("bindings", JSONArray().put(BindingCombo.of(Binding.GAMEPAD_BUTTON_A).toJsonValue()))
+            .put("toggleSwitch", false).put("text", "A").put("iconId", 0)
+        val withPad = load(WowTouchLayout.profileJson(JSONObject().put("elements", JSONArray().put(a)), 2184, 1968), 9007, icView)
+        assertEquals(null, withPad.first().group)
+        assertFalse(withPad.first().toJSONObject().has("group"))
+    }
+
+    @Test
+    fun groupHidden_isRememberedByTheView() {
+        val icView = view(2184, 1968)
+        assertFalse(icView.isGroupHidden(WowTouchLayout.CELL_GROUP))
+        icView.setGroupHidden(WowTouchLayout.CELL_GROUP, true)
+        assertTrue(icView.isGroupHidden(WowTouchLayout.CELL_GROUP))
+        icView.setGroupHidden(WowTouchLayout.CELL_GROUP, false)
+        assertFalse(icView.isGroupHidden(WowTouchLayout.CELL_GROUP))
+    }
 }

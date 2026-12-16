@@ -5,6 +5,7 @@ import com.winlator.container.Container
 import com.winlator.core.FileUtils
 import com.winlator.inputcontrols.Binding
 import com.winlator.inputcontrols.BindingCombo
+import com.winlator.inputcontrols.ControlElement
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.InputControlsManager
 import org.json.JSONArray
@@ -30,6 +31,10 @@ internal object WowTouchLayout {
     private const val TOUCH_KEY = "wowTouchProfileId"
     private const val PAD_KEY = "wowPadProfileId"
     private const val VERSION_KEY = "wowTouchLayout"
+    private const val CELLS_HIDDEN_KEY = "wowTouchCellsHidden"
+
+    /** ControlElement group of the 28 cells, so they can be switched off on their own. */
+    const val CELL_GROUP = ControlElement.GROUP_WOW_TOUCH_CELLS
 
     /**
      * Bumped when the cells change; an older touch profile is then made again.
@@ -92,6 +97,17 @@ internal object WowTouchLayout {
             fun of(width: Int, height: Int) =
                 if (width >= 100 && height >= 100) Grid(width, height) else Grid(FALLBACK_WIDTH, FALLBACK_HEIGHT)
         }
+    }
+
+    /** Whether the user switched the 28 cells off (the rest of the touch layout stays). */
+    fun cellsHidden(container: Container): Boolean = container.getExtra(CELLS_HIDDEN_KEY, "") == "1"
+
+    /** Flips [cellsHidden], saves it and returns the new value. */
+    fun toggleCells(container: Container): Boolean {
+        val hidden = !cellsHidden(container)
+        container.putExtra(CELLS_HIDDEN_KEY, if (hidden) "1" else "")
+        container.saveData()
+        return hidden
     }
 
     /** True when the container has a touch layout made before (to offer a reset). */
@@ -248,7 +264,8 @@ internal object WowTouchLayout {
                     .put("buttonOpacity", CELL_OPACITY.toDouble())
                     .put("anchorX", pin.x.toDouble())
                     .put("anchorY", pin.y.toDouble())
-                    .put("anchorWidth", CELL.toDouble()),
+                    .put("anchorWidth", CELL.toDouble())
+                    .put("group", CELL_GROUP),
             )
         }
         return array

@@ -627,6 +627,11 @@
     <string name="wow_touch_layout_off">Back to your virtual pad layout.</string>
     <string name="wow_touch_layout_failed">Could not make the WoW touch layout.</string>
     <string name="wow_touch_reset">Reset WoW touch layout</string>
+    <string name="wow_touch_cells_toggle">WoW touch 28 cells on / off</string>
+    <string name="wow_touch_cells_off">The 28 cells are off. The rest of the WoW touch layout stays.</string>
+    <string name="wow_touch_cells_on">The 28 cells are back on.</string>
+    <string name="wow_touch_cells_off_later">The 28 cells will be off in the WoW touch layout.</string>
+    <string name="wow_touch_cells_on_later">The 28 cells will be on in the WoW touch layout.</string>
     <string name="wow_touch_reset_message">Makes the WoW touch layout again from your virtual pad layout plus the 28 cells. Buttons deleted or moved in the WoW touch layout come back where they were. Your virtual pad layout is not changed.</string>
     <string name="wow_touch_reset_confirm">Reset</string>
     <string name="wow_touch_reset_done">The WoW touch layout was made again.</string>
