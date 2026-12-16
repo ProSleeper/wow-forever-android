@@ -626,8 +626,11 @@
     <string name="wow_touch_layout_on">PC-style UI is on. The 28 cells at the bottom right press the PadGrid addon\'s slots. Pick the same item again to turn it off.</string>
     <string name="wow_touch_layout_off">PC-style UI is off. Back to your virtual pad layout.</string>
     <string name="wow_touch_layout_failed">Could not make the PC-style UI layout.</string>
-    <string name="wow_touch_reset">Reset PC-style UI</string>
-    <string name="wow_touch_reset_message">Makes the PC-style UI layout again from your virtual pad layout plus the 28 cells. Buttons deleted or moved in the PC-style UI layout come back where they were. Your virtual pad layout is not changed.</string>
+    <string name="wow_touch_reset">Reset UI</string>
+    <string name="wow_touch_reset_message">Resets the PC-style UI layout in use: makes it again from your virtual pad layout as it is now plus the 28 cells, so buttons deleted or moved in the PC-style UI match the virtual pad layout again. Your virtual pad layout is not changed.</string>
+    <string name="wow_touch_reset_pad_message">Puts the virtual pad layout in use back to the layout WFA ships (Physical Controller Default). Moved or deleted buttons, physical controller settings and radial menus all go back to the defaults. The PC-style UI layout is not changed.</string>
+    <string name="wow_touch_reset_pad_done">The virtual pad layout is back to the default layout.</string>
+    <string name="wow_touch_reset_pad_failed">Could not put the virtual pad layout back to the default layout.</string>
     <string name="wow_touch_reset_confirm">Reset</string>
     <string name="wow_touch_reset_done">The PC-style UI layout was made again.</string>
     <string name="wow_touch_reset_sizes">Screen: controls %1$d x %2$d, game %3$d x %4$d</string>

@@ -165,6 +165,39 @@ internal object WowTouchLayout {
         return if (active) touch else manager.getProfile(padId.toIntOrNull() ?: 0) ?: manager.getProfile(0)
     }
 
+    /** The pad layout WFA ships ("Physical Controller Default"), what "UI reset" puts back in the pad layout. */
+    const val DEFAULT_PAD_ASSET = "inputcontrols/profiles/controls-0.icp"
+
+    /**
+     * "UI reset" while the pad layout is in use: rewrites that profile (same id and name) from
+     * [DEFAULT_PAD_ASSET], elements, physical-controller bindings and radial menus included, and
+     * reloads what the profile keeps in memory. The touch layout is not touched. Returns the pad
+     * profile, or null if it could not be done (then nothing changed).
+     */
+    fun resetPad(context: Context, container: Container, manager: InputControlsManager): ControlsProfile? {
+        if (isActive(container)) return null
+        val padId = container.getExtra(PROFILE_KEY, "0").toIntOrNull() ?: 0
+        val pad = manager.getProfile(padId) ?: return null
+        val asset = runCatching {
+            JSONObject(context.assets.open(DEFAULT_PAD_ASSET).bufferedReader().use { it.readText() })
+        }.getOrNull() ?: return null
+        val data = defaultPadJson(asset, pad.id, pad.name)
+        if (!FileUtils.writeString(ControlsProfile.getProfileFile(context, pad.id), data.toString())) return null
+        pad.setCursorSpeed(data.optDouble("cursorSpeed", 1.0).toFloat())
+        pad.loadControllers()
+        pad.loadRadialMenus()
+        return pad
+    }
+
+    /** [asset] (the shipped default) as the profile [id] named [name]. */
+    fun defaultPadJson(asset: JSONObject, id: Int, name: String): JSONObject {
+        val data = JSONObject(asset.toString())
+        data.put("id", id)
+        data.put("name", name)
+        data.remove("template")
+        return data
+    }
+
     /**
      * At game start: when the touch layout is in use but was made by an older [LAYOUT_VERSION],
      * makes it again (see [reset]) so the fix reaches the phone without switching back and forth.

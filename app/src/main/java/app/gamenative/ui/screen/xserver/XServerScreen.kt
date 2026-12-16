@@ -2940,6 +2940,8 @@ fun XServerScreen(
 
     if (showWowTouchResetDialog) {
         val icView = PluviaApp.inputControlsView
+        // "UI reset" resets the layout in use: the PC-style UI (touch) or the pad layout.
+        val resetsTouchLayout = isWowTouchActive
         val frame = icView?.gameFrame
         val sizes = context.getString(
             R.string.wow_touch_reset_sizes,
@@ -2955,20 +2957,36 @@ fun XServerScreen(
             onConfirmClick = {
                 showWowTouchResetDialog = false
                 val manager = PluviaApp.inputControlsManager ?: InputControlsManager(context)
-                val profile = WowTouchLayout.reset(
-                    context,
-                    container,
-                    manager,
-                    icView?.width ?: 0,
-                    icView?.height ?: 0,
-                    xServerView?.getxServer()?.screenInfo.aspect(),
-                )
-                applyWowTouchProfile(profile, R.string.wow_touch_reset_done)
+                if (resetsTouchLayout) {
+                    // PC-style UI in use: make it again from the pad layout as it is now.
+                    val profile = WowTouchLayout.reset(
+                        context,
+                        container,
+                        manager,
+                        icView?.width ?: 0,
+                        icView?.height ?: 0,
+                        xServerView?.getxServer()?.screenInfo.aspect(),
+                    )
+                    applyWowTouchProfile(profile, R.string.wow_touch_reset_done)
+                } else {
+                    // Pad layout in use: back to the layout WFA ships.
+                    val profile = WowTouchLayout.resetPad(context, container, manager)
+                    if (profile != null && icView != null && icView.width > 0 && icView.height > 0) {
+                        profile.loadElements(icView)
+                    }
+                    if (profile == null) {
+                        SnackbarManager.show(context.getString(R.string.wow_touch_reset_pad_failed))
+                    } else {
+                        applyWowTouchProfile(profile, R.string.wow_touch_reset_pad_done)
+                    }
+                }
             },
             confirmBtnText = context.getString(R.string.wow_touch_reset_confirm),
             dismissBtnText = context.getString(android.R.string.cancel),
             title = context.getString(R.string.wow_touch_reset),
-            message = context.getString(R.string.wow_touch_reset_message) + "\n\n" + sizes,
+            message = context.getString(
+                if (resetsTouchLayout) R.string.wow_touch_reset_message else R.string.wow_touch_reset_pad_message,
+            ) + "\n\n" + sizes,
         )
     }
 

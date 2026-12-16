@@ -130,4 +130,62 @@ class WowTouchAnchorTest {
         assertEquals(2184f, frame.right)
         assertEquals(1968f, frame.bottom)
     }
+
+    @Test
+    fun uiReset_onThePad_putsTheShippedDefaultBack_andLeavesTheTouchLayout() {
+        val manager = com.winlator.inputcontrols.InputControlsManager(context).apply { getProfiles(false) }
+        val shipped = JSONObject(context.assets.open(WowTouchLayout.DEFAULT_PAD_ASSET).bufferedReader().use { it.readText() })
+
+        // The user's pad layout: a copy of the default with a button deleted and one moved.
+        val mine = JSONObject(shipped.toString()).put("name", "WoW Forever - Controls")
+        val elements = mine.getJSONArray("elements")
+        elements.remove(0)
+        elements.getJSONObject(0).put("x", 0.1).put("y", 0.1)
+        mine.put("radialMenus", JSONArray().put(JSONObject().put("name", "mine")))
+        val pad = manager.importProfile(mine)!!
+
+        val container = com.winlator.container.Container("test").apply {
+            rootDir = java.io.File(context.cacheDir, "container-test").apply { mkdirs() }
+            putExtra("profileId", pad.id.toString())
+        }
+
+        val reset = WowTouchLayout.resetPad(context, container, manager)!!
+        assertEquals(pad.id, reset.id)
+        val saved = JSONObject(FileUtils.readString(ControlsProfile.getProfileFile(context, pad.id)))
+        assertEquals("WoW Forever - Controls", saved.getString("name"))
+        assertEquals(pad.id, saved.getInt("id"))
+        assertEquals(shipped.getJSONArray("elements").toString(), saved.getJSONArray("elements").toString())
+        assertFalse(saved.has("radialMenus"))
+        // The pad stays the layout in use.
+        assertEquals(pad.id.toString(), container.getExtra("profileId", ""))
+        assertFalse(WowTouchLayout.isActive(container))
+        val icView = view(2184, 1968)
+        reset.loadElements(icView)
+        assertEquals(shipped.getJSONArray("elements").length(), reset.elements.size)
+    }
+
+    @Test
+    fun uiReset_onThePad_doesNothing_whileThePcStyleUiIsOn() {
+        val manager = com.winlator.inputcontrols.InputControlsManager(context).apply { getProfiles(false) }
+        val pad = manager.importProfile(JSONObject().put("id", 0).put("name", "pad").put("elements", JSONArray()))!!
+        val container = com.winlator.container.Container("test2").apply {
+            rootDir = java.io.File(context.cacheDir, "container-test2").apply { mkdirs() }
+            putExtra("profileId", pad.id.toString())
+        }
+        assertTrue(WowTouchLayout.switch(context, container, manager, 2184, 1968) != null)
+        assertTrue(WowTouchLayout.isActive(container))
+        // While the touch layout is on, "UI reset" means the touch layout, never the pad.
+        assertEquals(null, WowTouchLayout.resetPad(context, container, manager))
+        assertEquals(0, JSONObject(FileUtils.readString(ControlsProfile.getProfileFile(context, pad.id))).getJSONArray("elements").length())
+    }
+
+    @Test
+    fun defaultPadJson_keepsIdAndName_only() {
+        val asset = JSONObject().put("id", 0).put("name", "Physical Controller Default").put("template", true).put("cursorSpeed", 1)
+        val json = WowTouchLayout.defaultPadJson(asset, 7, "WoW Forever - Controls")
+        assertEquals(7, json.getInt("id"))
+        assertEquals("WoW Forever - Controls", json.getString("name"))
+        assertFalse(json.has("template"))
+        assertEquals(0, asset.getInt("id"))
+    }
 }
