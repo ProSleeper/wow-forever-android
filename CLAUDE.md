@@ -79,7 +79,9 @@
 5. **자동 빌드와 업데이트 주소**
    - `.github/workflows/sync-build.yml`과 `AppUpdater.kt`의 릴리스 주소(이 포크로 변경).
 
-6. **WoW 터치 배치**(`WowTouchLayout.kt`, 빠른 메뉴 "배치 바꾸기: 가상 패드 / WoW 터치")
+6. **WoW 터치 배치**(`WowTouchLayout.kt`, 빠른 메뉴 이름 **"PC UI 켜기"**, 2026-12-16 전에는 "배치 바꾸기: 가상 패드 / WoW 터치")
+   - 메뉴 이름의 "PC UI"는 사용자가 정한 이름일 뿐, 와우 PC 단축바(`InputDeviceInterfaceStyle 0`)와는 관계없다. 켜져
+     있으면(WoW 터치 배치 사용 중) 빠른 메뉴 아이콘이 다른 켜기 항목처럼 보라색(`activeToggleIds`, `isWowTouchActive`).
    - 원래 가상 패드 배치는 그대로 두고 두 번째 배치를 만들어 빠른 메뉴 항목 하나로 오간다. "WoW 터치" = 사용자의
      원래 가상 패드 프로필 JSON 통째 복사(십자·ABXY 등 모든 요소의 자리·크기, 실물 컨트롤러 설정, 링 메뉴, 커서 속도)
      + 오른쪽 아래 28칸(`profileJson`). 컨테이너 extra `wowTouchProfileId`(터치), `wowPadProfileId`(돌아갈 원래
@@ -87,14 +89,9 @@
      편집기에서 버튼을 옮겨도 남는다. 칸 버전(`LAYOUT_VERSION`, 지금 "4")이 다르면 그때의 원래 패드에서 새로 만들고
      옛 것은 지운다(사용자가 터치 프로필에서 옮기거나 지운 것은 이때 사라진다). 터치 배치를 쓰는 중에 게임을 켰는데
      버전이 옛것이면 시작할 때 바로 다시 만든다(`upgradeIfOld`, XServerScreen 프로필 불러오기 직전).
-   - 빠른 메뉴 "WoW 터치 배치 초기화"(`WOW_TOUCH_RESET`, `WowTouchLayout.reset`): 확인 창 뒤 원래 패드 + 28칸으로 다시
+   - 빠른 메뉴 "PC UI 초기화"(`WOW_TOUCH_RESET`, 전 이름 "WoW 터치 배치 초기화", `WowTouchLayout.reset`): 확인 창 뒤 원래 패드 + 28칸으로 다시
      만든다(지운 LT/RT 등이 돌아옴). 쓰던 배치(패드/터치)는 그대로. 확인 창에 터치 화면·게임 화면 크기를 보여 준다
      (칸이 어긋날 때 원인 찾기용).
-   - 빠른 메뉴 "WoW 터치 28칸 켜기 / 끄기"(`WOW_TOUCH_CELLS`): 28칸만 숨긴다(그리지도 터치를 받지도 않음, 편집기에서는
-     보임). 배치 바꾸기(가상 패드 ↔ WoW 터치)는 그대로 따로 있다. 칸 요소는 `"group": "wowTouchCells"`
-     (`ControlElement.GROUP_WOW_TOUCH_CELLS`, 버전 4 칸은 anchor만 있어도 이 묶음으로 읽음 → 버전을 올리지 않음).
-     `InputControlsView.setGroupHidden`이 묶음을 끄고, 상태는 컨테이너 extra `wowTouchCellsHidden`("1")에 남아 게임을
-     다시 켜도 유지(icView를 만들 때 적용). 손으로 옮긴 칸도 묶음은 유지.
    - 칸은 별도 와우 애드온 **PadGrid**(사용자 개인 프로젝트)에 맞춘다. PadGrid는 와우 패드 화면(콘솔 UI)을 그대로 두고
      스킬 막대 4개(기본·LT·RT·LT+RT)를 오른쪽 아래 평평한 4줄로 다시 그리고 칸마다 키 하나를 원래 버튼에 연결한다.
      WFA 칸 28개(아래→위): 기본(십자 4칸) 1~4, LT 5~0,-,=, RT F1~F8, LT+RT [ ] ; ' , . / \ . 열은 ← ↑ → ↓ X Y B A.
@@ -395,7 +392,8 @@
 - 2026-12-16(버전 3 폰 확인 뒤): 칸이 여전히 약 14px 위·11~17px 왼쪽, 사용자가 터치 배치 편집기에서 LT/RT를 실수로
   지움. 버전 4: 칸 고정(anchor)·`onSizeChanged` 수정·"WoW 터치 배치 초기화" 메뉴, 시작할 때 옛 버전 터치 배치를 다시
   만들어 LT/RT도 돌아옴. 폰 확인 전.
-- 2026-12-16: 사용자 요청으로 "WoW 터치 28칸 켜기 / 끄기" 빠른 메뉴를 더함(배치 바꾸기와 따로). 폰 확인 전.
+- 2026-12-16: "WoW 터치 28칸 켜기 / 끄기" 메뉴(b85ddd4, v2.4.9.99)를 넣었다가 사용자 요청으로 뺐다(배치 바꾸기와 겹침,
+  되돌림). 대신 메뉴 이름을 "PC UI 켜기"·"PC UI 초기화"로 바꾸고, 켜져 있으면 아이콘이 보라색. 폰 확인 전.
 
 ## 남은 일
 

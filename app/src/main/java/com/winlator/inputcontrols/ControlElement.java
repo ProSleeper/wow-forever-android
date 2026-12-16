@@ -78,11 +78,6 @@ public class ControlElement {
     private BindingCombo[] bindings = {BindingCombo.none(), BindingCombo.none(), BindingCombo.none(), BindingCombo.none()};
     private Object[] bindingSources = createBindingSources(bindings.length);
     private float scale = 1.0f;
-    /** The group of the WoW touch layout's 28 cells (app.gamenative WowTouchLayout). */
-    public static final String GROUP_WOW_TOUCH_CELLS = "wowTouchCells";
-
-    /** A name shared by buttons that are shown or hidden together (InputControlsView.setGroupHidden); null = none. */
-    private String group = null;
     private float anchorX = Float.NaN;
     private float anchorY = Float.NaN;
     private float anchorWidth = Float.NaN;
@@ -504,14 +499,6 @@ public class ControlElement {
         anchorX = x;
         anchorY = y;
         anchorWidth = width;
-    }
-
-    public String getGroup() {
-        return group;
-    }
-
-    public void setGroup(String group) {
-        this.group = group;
     }
 
     /** Called when the user moves the button by hand: from then on it stays where it was put. */
@@ -1228,7 +1215,6 @@ public class ControlElement {
             if (buttonStrokeScale != DEFAULT_BUTTON_STROKE_SCALE) elementJSONObject.put("buttonStrokeScale", (double)buttonStrokeScale);
             if (type == Type.BUTTON && lookThrough != null) elementJSONObject.put("lookThrough", lookThrough);
             if (type == Type.BUTTON && !shooterLookThrough) elementJSONObject.put("shooterLookThrough", false);
-            if (group != null) elementJSONObject.put("group", group);
             if (hasAnchor()) {
                 elementJSONObject.put("anchorX", (double)anchorX);
                 elementJSONObject.put("anchorY", (double)anchorY);

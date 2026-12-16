@@ -346,12 +346,6 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 element.setX((int)(elementJSONObject.getDouble("x") * inputControlsView.getMaxWidth()));
                 element.setY((int)(elementJSONObject.getDouble("y") * inputControlsView.getMaxHeight()));
                 element.setScale((float)elementJSONObject.getDouble("scale"));
-                if (elementJSONObject.has("group")) {
-                    element.setGroup(elementJSONObject.getString("group"));
-                } else if (elementJSONObject.has("anchorX")) {
-                    // WoW touch cells from before groups existed (layout version 4) carry only the anchor.
-                    element.setGroup(ControlElement.GROUP_WOW_TOUCH_CELLS);
-                }
                 if (elementJSONObject.has("anchorX") && elementJSONObject.has("anchorY")) {
                     element.setAnchor(
                         (float)elementJSONObject.getDouble("anchorX"),

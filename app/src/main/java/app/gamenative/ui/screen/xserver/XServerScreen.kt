@@ -547,6 +547,8 @@ fun XServerScreen(
     var showTouchGestureDialog by remember { mutableStateOf(false) }
     var showShooterModeDialog by remember(container.id) { mutableStateOf(false) }
     var showWowTouchResetDialog by remember { mutableStateOf(false) }
+    // "PC UI on" in the quick menu: purple while the WoW touch layout is in use.
+    var isWowTouchActive by remember(container.id) { mutableStateOf(WowTouchLayout.isActive(container)) }
     var isTouchscreenModeActive by remember { mutableStateOf(container.isTouchscreenMode) }
     var isShooterModeActive by remember(container.id) { mutableStateOf(container.isShooterMode) }
     var currentGestureConfig by remember {
@@ -1386,25 +1388,10 @@ fun XServerScreen(
                     icView?.height ?: 0,
                     xServerView?.getxServer()?.screenInfo.aspect(),
                 )
+                isWowTouchActive = WowTouchLayout.isActive(container)
                 applyWowTouchProfile(
                     profile,
-                    if (WowTouchLayout.isActive(container)) R.string.wow_touch_layout_on else R.string.wow_touch_layout_off,
-                )
-                true
-            }
-
-            QuickMenuAction.WOW_TOUCH_CELLS -> {
-                val hidden = WowTouchLayout.toggleCells(container)
-                PluviaApp.inputControlsView?.setGroupHidden(WowTouchLayout.CELL_GROUP, hidden)
-                SnackbarManager.show(
-                    context.getString(
-                        when {
-                            !WowTouchLayout.isActive(container) && hidden -> R.string.wow_touch_cells_off_later
-                            !WowTouchLayout.isActive(container) -> R.string.wow_touch_cells_on_later
-                            hidden -> R.string.wow_touch_cells_off
-                            else -> R.string.wow_touch_cells_on
-                        },
-                    ),
+                    if (isWowTouchActive) R.string.wow_touch_layout_on else R.string.wow_touch_layout_off,
                 )
                 true
             }
@@ -2480,8 +2467,6 @@ fun XServerScreen(
                 val opacity = PrefManager.getFloat("controls_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY)
                 setOverlayOpacity(opacity)
 
-                setGroupHidden(WowTouchLayout.CELL_GROUP, WowTouchLayout.cellsHidden(container))
-
                 // Set container-level shooter mode
                 setContainerShooterMode(container.isShooterMode)
                 setShooterModeConfig(currentShooterConfig)
@@ -2879,6 +2864,7 @@ fun XServerScreen(
                 if (isTouchscreenModeActive) add(QuickMenuAction.TOUCHSCREEN_MODE)
                 if (isShooterModeActive) add(QuickMenuAction.SHOOTER_MODE)
                 if (isDisableMouseInput) add(QuickMenuAction.DISABLE_MOUSE)
+                if (isWowTouchActive) add(QuickMenuAction.WOW_TOUCH_LAYOUT)
             },
             // LSFG hot-reload (tab only visible when enabled in container settings)
             lsfg = LsfgQuickMenuState(
