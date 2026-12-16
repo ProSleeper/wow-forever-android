@@ -1365,8 +1365,8 @@ fun XServerScreen(
                     context,
                     container,
                     manager,
-                    icView?.maxWidth ?: 0,
-                    icView?.maxHeight ?: 0,
+                    icView?.width ?: 0,
+                    icView?.height ?: 0,
                 )
                 if (profile == null) {
                     SnackbarManager.show(context.getString(R.string.wow_touch_layout_failed))
