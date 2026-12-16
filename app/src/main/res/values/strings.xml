@@ -622,14 +622,14 @@
 
     <!-- Radial Menu -->
     <string name="radial_menu">Radial Menu</string>
-    <string name="wow_touch_layout_switch">PC UI on</string>
-    <string name="wow_touch_layout_on">PC UI is on. The 28 cells at the bottom right press the PadGrid addon\'s slots. Pick the same item again to turn it off.</string>
-    <string name="wow_touch_layout_off">PC UI is off. Back to your virtual pad layout.</string>
-    <string name="wow_touch_layout_failed">Could not make the PC UI layout.</string>
-    <string name="wow_touch_reset">Reset PC UI</string>
-    <string name="wow_touch_reset_message">Makes the PC UI layout again from your virtual pad layout plus the 28 cells. Buttons deleted or moved in the PC UI layout come back where they were. Your virtual pad layout is not changed.</string>
+    <string name="wow_touch_layout_switch">PC-style UI on</string>
+    <string name="wow_touch_layout_on">PC-style UI is on. The 28 cells at the bottom right press the PadGrid addon\'s slots. Pick the same item again to turn it off.</string>
+    <string name="wow_touch_layout_off">PC-style UI is off. Back to your virtual pad layout.</string>
+    <string name="wow_touch_layout_failed">Could not make the PC-style UI layout.</string>
+    <string name="wow_touch_reset">Reset PC-style UI</string>
+    <string name="wow_touch_reset_message">Makes the PC-style UI layout again from your virtual pad layout plus the 28 cells. Buttons deleted or moved in the PC-style UI layout come back where they were. Your virtual pad layout is not changed.</string>
     <string name="wow_touch_reset_confirm">Reset</string>
-    <string name="wow_touch_reset_done">The PC UI layout was made again.</string>
+    <string name="wow_touch_reset_done">The PC-style UI layout was made again.</string>
     <string name="wow_touch_reset_sizes">Screen: controls %1$d x %2$d, game %3$d x %4$d</string>
     <string name="radial_menu_settings_title">Radial Menu</string>
     <string name="radial_menu_cancel">Cancel</string>
