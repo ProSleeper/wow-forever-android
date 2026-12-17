@@ -3914,8 +3914,8 @@ private fun setupXEnvironment(
         environment.addComponent(ALSAServerComponent(UnixSocketConfig.createSocket(imageFs.getRootDir().getPath(), UnixSocketConfig.ALSA_SERVER_PATH), options))
         // Lets MotionTap hear the game before Android's volume (copies nothing until it connects).
         com.winlator.alsaserver.GameAudioTap.start()
-        // Closes the game when the BuffQuit add-on's signal is heard, if "Buff auto-quit" is on.
-        app.gamenative.ui.screen.wow.BuffAutoQuit.arm(context)
+        // Logs out (/camp) when the BuffQuit add-on's signal is heard, if "Buff auto-quit" is on.
+        app.gamenative.ui.screen.wow.BuffAutoQuit.arm(context) { key, down -> key.inject(xServer, down) }
         if (micEnabled) {
             // Playback stays on the ALSA server; run PulseAudio in mic-only mode (no AAudio sink, so
             // no extra output path and no added playback latency) purely to expose the capture device.

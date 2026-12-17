@@ -136,8 +136,15 @@
      리스너는 한 번만 불린다.
    - 런처 링크 줄 "Buff auto-quit: On / Off"(기본 On, MotionTap sound가 꺼져 있으면 "(needs MotionTap sound)").
      게임이 ALSA로 시작할 때 `BuffAutoQuit.arm`(XServerScreen의 `GameAudioTap.start` 옆), `exit()`에서 `disarm`.
-   - 감지되면 메인 스레드에서 알림("버프 감지로 게임 종료", 채널 `buff_auto_quit`, 중요도 높음)을 띄우고
-     `AndroidEvent.ForceCloseApp`을 보낸다. XServerScreen이 평소 종료(`exit()`)를 하고, 런처는 자동 재실행을 끈다.
+   - 감지되면 **캐릭터 선택 화면으로 나간다**(2026-12-17 사용자 결정, 처음엔 앱을 껐음). 게임에 키 입력으로
+     Enter → `/camp` → Enter를 친다(`BuffAutoQuit.typingSteps`, `Binding.inject` = 28칸과 같은 경로, XServerScreen이
+     `arm(context) { key, down -> key.inject(xServer, down) }`로 넘김). 게임은 사용자가 친 명령으로 받아 정상 로그아웃
+     (여관·대도시는 바로, 그 밖은 20초 뒤). 애드온은 캐릭터가 세상을 떠날 때까지 신호음을 계속 내므로, 입력 뒤
+     `COUNTDOWN_MS`(25초)는 듣지 않고 그다음 다시 듣는다: 신호가 또 들리면(움직임·전투로 취소) 다시 입력, 최대
+     `MAX_ATTEMPTS`(3번), 그래도 들리면 예전처럼 앱을 끈다. `QUIET_MS`(20초) 동안 안 들리면 나간 것으로 보고 알림 후
+     `disarm`(wake lock 풂). 알림은 채널 `buff_auto_quit`(중요도 높음): 입력 시작·나감·못 나가서 앱 끔, 한영 병기.
+     앱을 끌 때는 `AndroidEvent.ForceCloseApp` → XServerScreen 평소 종료(`exit()`), 런처는 자동 재실행을 끈다.
+     알려진 틈: 채팅창에 쓰다 만 글이 있으면 첫 Enter가 그 글을 보내고 글자 키가 단축키로 들어갈 수 있다(다음 시도에서 나감).
      알림은 Android 13+에서 `POST_NOTIFICATIONS` 권한이 필요해서, 런처가 기능이 켜져 있고 MotionTap sound가 켜져
      있으면 한 번 묻고, 버튼으로 켤 때도 묻는다. 권한이 없어도 게임은 끈다.
    - 화면 꺼짐: WoW 컨테이너는 `suspendPolicy NEVER`라 화면이 꺼져도 게임을 멈추지 않고, `GameSessionService`가
@@ -147,7 +154,9 @@
      (절전 앱·깊은 절전에 들어가면 포그라운드 서비스도 막힐 수 있음).
    - 시험: `BuffSignalDetectorTest`(실제 `signal.wav` 복사본 `src/test/resources/buffquit/signal.wav`: 2번이면 파이썬과
      같은 3.61초에 종료, 1번은 안 끔, 5% 볼륨·48k/22.05k·잡음·음악 섞임 감지, 잡음·미끄러지는 음·A음만·무작위 음·무음
-     30초는 반응 없음, `GameAudioTap.offer`로 MotionTap 없이 리스너가 한 번만 불림).
+     30초는 반응 없음, `GameAudioTap.offer`로 MotionTap 없이 리스너가 한 번만 불림), `BuffAutoQuitTest`(Robolectric,
+     진짜 신호음 → 감지기 → 키 기록: Enter·/camp·Enter, 카운트다운 중 신호는 재시도 아님, 조용하면 멈춤, 3번 뒤 앱 끔,
+     게임 없으면 앱 끔, 꺼져 있으면 안 켜짐).
 
 원본이 2.3.4에서 지역별 클라이언트 빌드 문제를 직접 고쳤으므로, 그 부분은 원본 코드를 그대로 쓴다.
 
@@ -429,6 +438,8 @@
 - 2026-12-16: 초기화 메뉴를 "UI 초기화"로 바꾸고 켜져 있는 배치만 초기화(A → 기본 배치, B → 지금 A + 28칸). 폰 확인 전.
   이 날 "PC형 UI" 이름과 "UI 초기화"는 사용자 요청으로 푸시를 미뤘다(다음 변경과 함께 올림).
 - 2026-12-17: 버프 자동 종료(위 7번)를 추가했다. 단위 테스트와 빌드까지만 확인했고, 폰에서 `/bq 시험`으로 실제 게임 소리 감지·화면 꺼짐 동작은 아직이다.
+- 2026-12-17: 사용자가 폰에서 신호음 감지 → 게임 꺼짐을 확인했다. 같은 날 사용자 요청으로 앱을 끄는 대신 `/camp`로
+  캐릭터 선택 화면으로 나가게 바꿈(`BuffAutoQuitTest` 6개). `/camp` 입력은 폰 확인 전.
 
 ## 남은 일
 
