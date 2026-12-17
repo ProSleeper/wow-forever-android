@@ -20,8 +20,8 @@ import java.time.Duration
 import java.util.Collections
 
 /**
- * "Buff auto-quit" logs out with /camp: the BuffQuit signal (buffquit/signal.wav) goes through the real
- * GameAudioTap and detector, and the keystrokes it would send to the game are recorded.
+ * The buff alarm: the BuffQuit signal (buffquit/signal.wav) goes through the real GameAudioTap and detector and
+ * rings the alarm until stopped. AFK relog: BuffQuit's saved variables are read and the keys sent are recorded.
  */
 @RunWith(RobolectricTestRunner::class)
 class BuffAutoQuitTest {
@@ -76,88 +76,76 @@ class BuffAutoQuitTest {
 
     private val looper get() = shadowOf(Looper.getMainLooper())
 
-    /** Plays the signal, then runs the main thread until the app reacts: keys typed, or no longer armed. */
+    /** Plays the signal, then runs the main thread until the alarm rings (or 5 s pass). */
     private fun hearSignal() {
-        val before = pressed.size
         play(addonSound)
         val until = System.currentTimeMillis() + 5000
         while (System.currentTimeMillis() < until) {
             looper.idle()
-            if (pressed.size != before || !BuffAutoQuit.armed()) break
+            if (BuffAutoQuit.alarmRinging()) break
             Thread.sleep(20)
         }
-        // Let the keystrokes, which are spread over about a second, all go out.
-        looper.idleFor(Duration.ofSeconds(2))
+        looper.idle()
     }
 
-    private fun typedCommands(): Int = pressed.count { it == (Binding.KEY_SLASH to true) }
-
-    @Test
-    fun typingSteps_openTheChatLine_typeCamp_andSendIt() {
-        val steps = BuffAutoQuit.typingSteps()
-        assertEquals(
-            listOf(Binding.KEY_ENTER, Binding.KEY_SLASH, Binding.KEY_C, Binding.KEY_A, Binding.KEY_M, Binding.KEY_P, Binding.KEY_ENTER),
-            steps.filter { it.down }.map { it.key },
-        )
-        // Every key goes down and then up before the next one.
-        steps.chunked(2).forEach { (down, up) ->
-            assertEquals(down.key, up.key)
-            assertTrue(down.down)
-            assertFalse(up.down)
-        }
-        assertTrue(steps.all { it.delayMs >= 0 })
-    }
-
-    @Test
-    fun signal_typesCamp_andStopsOnceTheSignalIsGone() {
+    private fun armWithKeys() {
         BuffAutoQuit.setEnabled(context, true)
         BuffAutoQuit.arm(context) { key, down -> pressed += key to down }
-
-        hearSignal()
-        assertEquals(BuffAutoQuit.typingSteps().map { it.key to it.down }, pressed.toList())
-        assertTrue(BuffAutoQuit.armed())
-
-        // The logout countdown passes, then no signal: the character has left the world, and it stops.
-        looper.idleFor(Duration.ofMillis(BuffAutoQuit.COUNTDOWN_MS + BuffAutoQuit.QUIET_MS + 1000))
-        assertFalse(BuffAutoQuit.armed())
-        assertEquals(1, typedCommands())
     }
 
     @Test
-    fun signalDuringTheCountdown_isNotASecondTry() {
-        BuffAutoQuit.setEnabled(context, true)
-        BuffAutoQuit.arm(context) { key, down -> pressed += key to down }
+    fun signal_ringsTheAlarm_untilStopped_withoutTouchingTheGame() {
+        armWithKeys()
+        assertFalse(BuffAutoQuit.alarmRinging())
 
         hearSignal()
-        // The add-on goes on beeping while the game counts down: that is expected, not a failure.
-        hearSignal()
-        assertEquals(1, typedCommands())
+        assertTrue(BuffAutoQuit.alarmRinging())
+        assertTrue(pressed.isEmpty()) // no /camp, no keys at all
+        assertTrue(BuffAutoQuit.armed()) // and the game is not closed
+
+        // It keeps ringing until the player stops it.
+        looper.idleFor(Duration.ofMinutes(30))
+        assertTrue(BuffAutoQuit.alarmRinging())
+
+        BuffAutoQuit.stopAlarm(context)
+        looper.idle()
+        assertFalse(BuffAutoQuit.alarmRinging())
         assertTrue(BuffAutoQuit.armed())
     }
 
     @Test
-    fun signalStillThereAfterTheCountdown_typesAgain_thenClosesTheGameAfterThreeTries() {
-        BuffAutoQuit.setEnabled(context, true)
-        BuffAutoQuit.arm(context) { key, down -> pressed += key to down }
-
-        for (attempt in 1..BuffAutoQuit.MAX_ATTEMPTS) {
-            hearSignal()
-            assertEquals(attempt, typedCommands())
-            assertTrue(BuffAutoQuit.armed())
-            looper.idleFor(Duration.ofMillis(BuffAutoQuit.COUNTDOWN_MS))
-        }
-        // Still in the world after three tries: close the app as before, without typing a fourth time.
+    fun afterTheAlarmIsStopped_theSignalIsListenedForAgainLater() {
+        armWithKeys()
         hearSignal()
-        assertEquals(BuffAutoQuit.MAX_ATTEMPTS, typedCommands())
+        BuffAutoQuit.stopAlarm(context)
+        looper.idle()
+
+        // Right after stopping, the add-on still beeping doesn't ring it again.
+        hearSignal()
+        assertFalse(BuffAutoQuit.alarmRinging())
+
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.RELISTEN_MS))
+        hearSignal()
+        assertTrue(BuffAutoQuit.alarmRinging())
+    }
+
+    @Test
+    fun closingTheGame_stopsTheAlarm() {
+        armWithKeys()
+        hearSignal()
+        assertTrue(BuffAutoQuit.alarmRinging())
+        BuffAutoQuit.disarm()
+        assertFalse(BuffAutoQuit.alarmRinging())
         assertFalse(BuffAutoQuit.armed())
     }
 
     @Test
-    fun withoutAGameToTypeInto_theSignalClosesTheGame() {
-        BuffAutoQuit.setEnabled(context, true)
-        BuffAutoQuit.arm(context, null)
+    fun theStopButton_stopsTheAlarm() {
+        armWithKeys()
         hearSignal()
-        assertFalse(BuffAutoQuit.armed())
+        BuffAlarmReceiver().onReceive(context, android.content.Intent(BuffAutoQuit.ACTION_STOP_ALARM))
+        looper.idle()
+        assertFalse(BuffAutoQuit.alarmRinging())
     }
 
     @Test
@@ -257,19 +245,5 @@ BuffQuitDB = {
         write(file, savedVariablesText("manual", now()), 3_000_000L)
         looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS + BuffAutoQuit.RELOG_DELAY_MS + 1000))
         assertTrue(pressed.isEmpty())
-    }
-
-    @Test
-    fun afkRecord_whileLoggingOutForTheBuffs_isLeftAlone() {
-        val (root, file) = gameRootWithAccount()
-        BuffAutoQuit.gameRoot = root
-        BuffAutoQuit.setEnabled(context, true)
-        BuffAutoQuit.arm(context) { key, down -> pressed += key to down }
-
-        hearSignal() // /camp typed
-        val typed = pressed.size
-        write(file, savedVariablesText("afk", now()), 2_000_000L)
-        looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS + BuffAutoQuit.RELOG_DELAY_MS + 1000))
-        assertEquals(typed, pressed.size)
     }
 }

@@ -335,9 +335,9 @@ fun WoWForeverScreen(
         }
     }
 
-    // Buff auto-quit tells the player with a notification after it closes the game (often with the screen off).
+    // The buff alarm shows a notification with its stop button (often with the screen off).
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) SnackbarManager.show("Without notifications, Buff auto-quit still closes the game but can't tell you.")
+        if (!granted) SnackbarManager.show("Without notifications the buff alarm still rings, but stops only when the game is closed.")
     }
     fun askForBuffNotifications() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !BuffAutoQuit.canNotify(context)) {
@@ -345,7 +345,7 @@ fun WoWForeverScreen(
             notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    // Buff auto-quit is on by default; ask once for notifications when it can actually run (MotionTap sound on).
+    // The buff alarm is on by default; ask once for notifications when it can actually run (MotionTap sound on).
     LaunchedEffect(buffAutoQuit, motionTapSound) {
         if (buffAutoQuit && motionTapSound && !BuffAutoQuit.askedForNotifications(context)) askForBuffNotifications()
     }
@@ -851,12 +851,13 @@ fun WoWForeverScreen(
                                 else "Back to PulseAudio from the next launch.",
                             )
                         }
-                        // Closes the game when the BuffQuit add-on's signal is heard; needs the ALSA sound above.
+                        // Rings an alarm when the BuffQuit add-on's signal is heard, and enters the world again
+                        // after an AFK logout; needs the ALSA sound above.
                         LinkButton(
                             text = when {
-                                !buffAutoQuit -> "Buff auto-quit: Off"
-                                motionTapSound -> "Buff auto-quit: On"
-                                else -> "Buff auto-quit: On (needs MotionTap sound)"
+                                !buffAutoQuit -> "Buff alarm: Off"
+                                motionTapSound -> "Buff alarm: On"
+                                else -> "Buff alarm: On (needs MotionTap sound)"
                             },
                             icon = Icons.Default.PowerSettingsNew,
                         ) {
@@ -865,8 +866,8 @@ fun WoWForeverScreen(
                             if (buffAutoQuit) askForBuffNotifications()
                             SnackbarManager.show(
                                 when {
-                                    !buffAutoQuit -> "The game no longer closes on BuffQuit's signal."
-                                    motionTapSound -> "From the next launch the game closes when BuffQuit signals both buffs."
+                                    !buffAutoQuit -> "No alarm on BuffQuit's signal, and no relog after an AFK logout."
+                                    motionTapSound -> "From the next launch: an alarm on BuffQuit's signal, and a relog after an AFK logout."
                                     else -> "Also turn on MotionTap sound: the signal is only heard on ALSA audio."
                                 },
                             )

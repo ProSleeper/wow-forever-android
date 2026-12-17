@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        stopBuffAlarmIfAsked(intent)
 
         // stale keepAlive from a prior crash/swipe — no container is actually running
         if (PluviaApp.keepAlive && PluviaApp.xEnvironment == null) {
@@ -192,6 +193,18 @@ class MainActivity : ComponentActivity() {
                     Timber.d("Game resumed")
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        stopBuffAlarmIfAsked(intent)
+    }
+
+    /** Opening the app from the buff alarm notification stops the alarm. */
+    private fun stopBuffAlarmIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(app.gamenative.ui.screen.wow.BuffAutoQuit.ACTION_STOP_ALARM, false) == true) {
+            app.gamenative.ui.screen.wow.BuffAutoQuit.stopAlarm(this)
         }
     }
 

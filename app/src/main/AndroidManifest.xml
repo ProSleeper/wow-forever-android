@@ -59,6 +59,11 @@
             android:theme="@style/Theme.Pluvia">
         </activity>
 
+        <!-- The buff alarm notification's stop button (BuffAutoQuit). -->
+        <receiver
+            android:name="app.gamenative.ui.screen.wow.BuffAlarmReceiver"
+            android:exported="false" />
+
         <!-- Keeps WoW running while the player switches apps, e.g. to read an authenticator code (#88). -->
         <service
             android:name=".GameSessionService"
