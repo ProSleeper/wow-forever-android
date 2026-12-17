@@ -337,7 +337,7 @@ fun WoWForeverScreen(
 
     // The buff alarm shows a notification with its stop button (often with the screen off).
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) SnackbarManager.show("Without notifications the buff alarm still rings, but stops only when the game is closed.")
+        if (!granted) SnackbarManager.show("Without notifications the buff alarm still rings and closes the game, but can't be stopped.")
     }
     fun askForBuffNotifications() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !BuffAutoQuit.canNotify(context)) {
@@ -851,7 +851,7 @@ fun WoWForeverScreen(
                                 else "Back to PulseAudio from the next launch.",
                             )
                         }
-                        // Rings an alarm when the BuffQuit add-on's signal is heard, and enters the world again
+                        // Rings an alarm 5 times then closes the game when the BuffQuit add-on's signal is heard, and enters the world again
                         // after an AFK logout; needs the ALSA sound above.
                         LinkButton(
                             text = when {
@@ -867,7 +867,7 @@ fun WoWForeverScreen(
                             SnackbarManager.show(
                                 when {
                                     !buffAutoQuit -> "No alarm on BuffQuit's signal, and no relog after an AFK logout."
-                                    motionTapSound -> "From the next launch: an alarm on BuffQuit's signal, and a relog after an AFK logout."
+                                    motionTapSound -> "From the next launch: on BuffQuit's signal 5 alarms then the game closes; relog after an AFK logout."
                                     else -> "Also turn on MotionTap sound: the signal is only heard on ALSA audio."
                                 },
                             )

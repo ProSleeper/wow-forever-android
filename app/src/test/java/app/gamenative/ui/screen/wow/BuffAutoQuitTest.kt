@@ -94,23 +94,47 @@ class BuffAutoQuitTest {
     }
 
     @Test
-    fun signal_ringsTheAlarm_untilStopped_withoutTouchingTheGame() {
+    fun signal_ringsFiveTimesFifteenSecondsApart_thenClosesTheGame() {
         armWithKeys()
         assertFalse(BuffAutoQuit.alarmRinging())
 
         hearSignal()
         assertTrue(BuffAutoQuit.alarmRinging())
-        assertTrue(pressed.isEmpty()) // no /camp, no keys at all
-        assertTrue(BuffAutoQuit.armed()) // and the game is not closed
+        assertEquals(1, BuffAutoQuit.ringCount())
+        assertTrue(pressed.isEmpty()) // no keys to the game
 
-        // It keeps ringing until the player stops it.
-        looper.idleFor(Duration.ofMinutes(30))
-        assertTrue(BuffAutoQuit.alarmRinging())
+        // Rings 2..5 at 15, 30, 45 and 60 s: the last one exactly a minute after the first.
+        for (ring in 2..BuffAutoQuit.RINGS) {
+            looper.idleFor(Duration.ofMillis(BuffAutoQuit.RING_INTERVAL_MS - 1))
+            assertEquals(ring - 1, BuffAutoQuit.ringCount())
+            looper.idleFor(Duration.ofMillis(1))
+            assertEquals(ring, BuffAutoQuit.ringCount())
+        }
+        assertEquals(60_000L, (BuffAutoQuit.RINGS - 1) * BuffAutoQuit.RING_INTERVAL_MS)
+        assertTrue(BuffAutoQuit.armed())
+
+        // The game closes when the last ring ends.
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.RING_MS - 1))
+        assertTrue(BuffAutoQuit.armed())
+        looper.idleFor(Duration.ofMillis(1))
+        assertFalse(BuffAutoQuit.armed())
+        assertFalse(BuffAutoQuit.alarmRinging())
+        assertEquals(BuffAutoQuit.RINGS, BuffAutoQuit.ringCount())
+    }
+
+    @Test
+    fun stoppingTheAlarmWithinTheMinute_callsOffTheClosing() {
+        armWithKeys()
+        hearSignal()
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.RING_INTERVAL_MS * 2)) // third ring
+        assertEquals(3, BuffAutoQuit.ringCount())
 
         BuffAutoQuit.stopAlarm(context)
         looper.idle()
         assertFalse(BuffAutoQuit.alarmRinging())
-        assertTrue(BuffAutoQuit.armed())
+        looper.idleFor(Duration.ofMinutes(2))
+        assertEquals(3, BuffAutoQuit.ringCount()) // no more rings
+        assertTrue(BuffAutoQuit.armed()) // and the game stays
     }
 
     @Test

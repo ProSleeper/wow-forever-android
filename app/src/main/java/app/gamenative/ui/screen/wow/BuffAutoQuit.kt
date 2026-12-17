@@ -19,25 +19,29 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import app.gamenative.MainActivity
+import app.gamenative.PluviaApp
 import app.gamenative.R
+import app.gamenative.events.AndroidEvent
 import com.winlator.alsaserver.GameAudioTap
 import com.winlator.inputcontrols.Binding
 import java.io.File
 import timber.log.Timber
 
 /**
- * "Buff alarm" (named Buff auto-quit at first): rings an alarm on the phone when the BuffQuit add-on plays its signal
- * (BQ1), and keeps ringing until the player stops it, so the player can log out by hand with the world buffs on.
- * It used to close the game, then to log out with /camp; on 2026-12-17 the player asked for an alarm instead, since
- * the automatic logout sometimes didn't happen with the signal still playing, for reasons not found.
+ * "Buff alarm" (named Buff auto-quit at first): when the BuffQuit add-on plays its signal (BQ1), rings an alarm on
+ * the phone [RINGS] times, [RING_INTERVAL_MS] apart (so the last one starts exactly a minute after the first), then
+ * closes the game. Stopping the alarm from its notification in that minute also calls off the closing: the player is
+ * there and handles it. History, all 2026-12-17: it closed the game at once, then logged out with /camp, then (the
+ * /camp logout sometimes didn't happen, reason not found) only rang until stopped; then the player asked for this.
  *
  * BuffQuit plays two alternating tones every 2 seconds once all watched buffs are up, and this listens for them in
  * the game sound ([GameAudioTap] → [com.winlator.alsaserver.BuffSignalDetector]). The game sound only passes this
  * app on the ALSA driver, so it works only with "MotionTap sound: On".
  *
- * The alarm is the phone's alarm sound, looped with the alarm volume, plus vibration, and a notification with a
+ * Each ring is the phone's alarm sound on the alarm volume for [RING_MS], with vibration. The notification has a
  * stop button; opening the notification or swiping it away also stops it. After it is stopped the signal is
- * listened for again [RELISTEN_MS] later.
+ * listened for again [RELISTEN_MS] later. The game is closed through [AndroidEvent.ForceCloseApp], the normal exit,
+ * with no relaunch.
  *
  * AFK relog: the game itself logs an idle character out to the character select screen, which would end the wait
  * for the buffs. BuffQuit writes why the character left the world into its saved variables when it logs out
@@ -58,6 +62,18 @@ internal object BuffAutoQuit {
 
     /** Intent extra (to [MainActivity]) and broadcast action that stop the alarm. */
     const val ACTION_STOP_ALARM = "app.wowforever.STOP_BUFF_ALARM"
+
+    /** How many times the alarm rings before the game is closed. */
+    const val RINGS = 5
+
+    /** From the start of one ring to the start of the next. */
+    const val RING_INTERVAL_MS = 15_000L
+
+    /** How long each ring sounds. The game is closed when the last one ends. */
+    const val RING_MS = 5_000L
+
+    /** From the signal to closing the game: the last ring starts a minute after the first, then sounds [RING_MS]. */
+    const val CLOSE_AFTER_MS = (RINGS - 1) * RING_INTERVAL_MS + RING_MS
 
     /** After the alarm is stopped, the signal is listened for again this much later. */
     const val RELISTEN_MS = 10L * 60 * 1000
@@ -89,6 +105,10 @@ internal object BuffAutoQuit {
     @Volatile
     private var ringing = false
     private var player: MediaPlayer? = null
+    private var rings = 0
+
+    /** The rings, their ends and the closing still to come; removed when the alarm is stopped. */
+    private val alarmSteps = mutableListOf<Runnable>()
 
     private val relisten = Runnable { appContext?.let { listen(it) } }
 
@@ -211,7 +231,23 @@ internal object BuffAutoQuit {
     private fun startAlarm(app: Context) {
         if (ringing) return
         ringing = true
-        Timber.i("Buff alarm: BuffQuit signal heard, ringing until stopped")
+        rings = 0
+        Timber.i("Buff alarm: BuffQuit signal heard, %d rings then the game closes", RINGS)
+        showAlarmNotification(app)
+        for (i in 0 until RINGS) later(i * RING_INTERVAL_MS) { ring(app) }
+        later(CLOSE_AFTER_MS) { closeGame(app) }
+    }
+
+    private fun later(delayMs: Long, step: () -> Unit) {
+        val runnable = Runnable { if (ringing) step() }
+        alarmSteps += runnable
+        main.postDelayed(runnable, delayMs)
+    }
+
+    private fun ring(app: Context) {
+        rings++
+        Timber.i("Buff alarm: ring %d of %d", rings, RINGS)
+        stopSound(app)
         try {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -239,21 +275,37 @@ internal object BuffAutoQuit {
         } catch (e: Exception) {
             Timber.w(e, "Buff alarm couldn't vibrate")
         }
-        showAlarmNotification(app)
+        later(RING_MS) { stopSound(app) }
     }
 
-    /** Stops the alarm (from the notification, or when the app is opened from it). Listens again later. */
+    /** How many times the alarm has rung since the signal. */
+    fun ringCount(): Int = rings
+
+    private fun closeGame(app: Context) {
+        Timber.i("Buff alarm: not stopped within a minute, closing the game")
+        ringing = false
+        alarmSteps.clear()
+        silence(app)
+        notifyClosed(app)
+        disarm()
+        // The same path as cancelling a launch: XServerScreen runs its normal exit and the launcher won't relaunch.
+        PluviaApp.events.emit(AndroidEvent.ForceCloseApp)
+    }
+
+    /** Stops the alarm and calls off closing the game (from the notification). Listens again later. */
     fun stopAlarm(context: Context) {
         main.post {
             if (!ringing) return@post
             ringing = false
-            Timber.i("Buff alarm stopped")
+            alarmSteps.forEach { main.removeCallbacks(it) }
+            alarmSteps.clear()
+            Timber.i("Buff alarm stopped after %d rings, the game stays", rings)
             silence(context.applicationContext)
             if (appContext != null) main.postDelayed(relisten, RELISTEN_MS)
         }
     }
 
-    private fun silence(context: Context) {
+    private fun stopSound(context: Context) {
         try {
             player?.stop()
         } catch (e: Exception) {
@@ -266,6 +318,10 @@ internal object BuffAutoQuit {
         } catch (e: Exception) {
             Timber.w(e, "Couldn't stop the buff alarm vibration")
         }
+    }
+
+    private fun silence(context: Context) {
+        stopSound(context)
         try {
             context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         } catch (e: Exception) {
@@ -281,6 +337,7 @@ internal object BuffAutoQuit {
         val app = appContext
         appContext = null
         main.removeCallbacksAndMessages(null)
+        alarmSteps.clear()
         if (ringing) {
             ringing = false
             app?.let { silence(it) }
@@ -302,7 +359,7 @@ internal object BuffAutoQuit {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.deleteNotificationChannel(OLD_CHANNEL_ID)
                 val channel = NotificationChannel(CHANNEL_ID, "Buff alarm", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Rings when BuffQuit's buff signal is heard, until stopped."
+                    description = "Rings 5 times when BuffQuit's buff signal is heard, then closes the game unless stopped."
                     // The alarm sound is played on its own, looping; the notification only shows and stops it.
                     setSound(null, null)
                     enableVibration(false)
@@ -329,17 +386,17 @@ internal object BuffAutoQuit {
             } else {
                 @Suppress("DEPRECATION") Notification.Builder(context)
             }
-            val korean = "BuffQuit 신호음이 들렸습니다. 버프가 다 왔으니 확인해 주세요."
-            val english = "BuffQuit's buff signal was heard: the buffs are up."
+            val korean = "버프가 다 왔습니다. 1분 뒤 게임을 종료합니다. 직접 처리하려면 '알람 끄기'를 누르세요(종료 취소)."
+            val english = "The buffs are up. The game closes in a minute; tap Stop to handle it yourself (no closing)."
             @Suppress("DEPRECATION")
             val notification = builder
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("버프 알람 / Buff alarm")
+                .setContentTitle("버프 알람: 1분 뒤 게임 종료 / Buff alarm")
                 .setContentText("$korean / $english")
                 .setStyle(Notification.BigTextStyle().bigText("$korean\n$english"))
                 .setContentIntent(openApp)
                 .setDeleteIntent(stop)
-                .addAction(Notification.Action.Builder(null, "알람 끄기 / Stop", stop).build())
+                .addAction(Notification.Action.Builder(null, "알람 끄기(종료 취소) / Stop", stop).build())
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setOngoing(true)
                 .setAutoCancel(true)
@@ -348,6 +405,38 @@ internal object BuffAutoQuit {
             manager.notify(NOTIFICATION_ID, notification)
         } catch (e: Exception) {
             Timber.w(e, "Couldn't show the buff alarm notification")
+        }
+    }
+
+    private fun notifyClosed(context: Context) {
+        if (!canNotify(context)) return
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val openApp = PendingIntent.getActivity(
+                context,
+                3,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION") Notification.Builder(context)
+            }
+            val korean = "버프 알람을 끄지 않아 1분 뒤 게임을 종료했습니다."
+            val english = "The buff alarm wasn't stopped, so the game was closed after a minute."
+            val notification = builder
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("버프 감지로 게임 종료 / Game closed")
+                .setContentText("$korean / $english")
+                .setStyle(Notification.BigTextStyle().bigText("$korean\n$english"))
+                .setContentIntent(openApp)
+                .setAutoCancel(true)
+                .setShowWhen(true)
+                .build()
+            manager.notify(NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Timber.w(e, "Couldn't show the buff alarm closed notification")
         }
     }
 }

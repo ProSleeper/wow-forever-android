@@ -138,15 +138,17 @@
    - 런처 링크 줄 "Buff alarm: On / Off"(전 이름 "Buff auto-quit", 기본 On, 설정 키는 그대로 `buff_auto_quit`,
      MotionTap sound가 꺼져 있으면 "(needs MotionTap sound)"). 이 스위치가 알람과 자리비움 재접속을 같이 켜고 끈다.
      게임이 ALSA로 시작할 때 `BuffAutoQuit.arm`(XServerScreen의 `GameAudioTap.start` 옆), `exit()`에서 `disarm`.
-   - 감지되면 **사용자가 끌 때까지 알람을 울린다**(2026-12-17 사용자 결정). 지나온 길: 처음엔 앱을 껐고(aaeca05),
-     다음엔 Enter → `/camp` → Enter를 쳐서 캐릭터 선택 화면으로 나갔다(0f12284, 폰에서 동작 확인). 그런데 신호음이 계속
-     울리는데 안 나가는 일이 생겼고 원인을 못 찾아서, 사용자가 자동 접속 종료를 빼고 알람으로 바꾸게 했다.
-     알람: 폰 기본 알람 소리(`RingtoneManager.TYPE_ALARM`, 없으면 벨소리·알림음)를 `MediaPlayer`로 `USAGE_ALARM`·반복
-     재생 + 진동 반복 + 알림(채널 `buff_alarm`, 중요도 높음, 채널 자체 소리는 끔, 진행 중 알림, 한영 병기).
-     끄는 법: 알림의 "알람 끄기 / Stop" 버튼(`BuffAlarmReceiver`, 매니페스트 등록), 알림을 밀어 지움(deleteIntent),
-     알림을 눌러 앱 열기(`MainActivity`가 extra `ACTION_STOP_ALARM`을 보고 `stopAlarm`), 게임 종료(`disarm`).
-     끈 뒤 `RELISTEN_MS`(10분) 지나 다시 듣는다(애드온이 계속 울려도 바로 또 울리지 않게). 옛 채널 `buff_auto_quit`은 지운다.
-     알림 권한이 없으면 알람은 울리지만 끄는 버튼이 없어 게임을 꺼야 멈춘다.
+   - 감지되면 **알람 5번(15초 간격) 뒤 게임 종료**(2026-12-17 사용자 결정). 지나온 길(모두 12-17): 바로 앱 끄기(aaeca05)
+     → Enter·`/camp`·Enter로 캐릭터 선택 화면(0f12284, 폰 확인; 그런데 신호음이 계속 울리는데 안 나가는 일이 생김, 원인
+     모름) → 끌 때까지 울리는 알람만(e3f3c69) → 지금. 0·15·30·45·60초에 `RING_MS`(5초)씩 울리고(첫 알람부터 마지막
+     알람 시작까지 정확히 1분), 마지막이 끝나는 `CLOSE_AFTER_MS`(65초)에 "게임 종료" 알림 후 `disarm` →
+     `AndroidEvent.ForceCloseApp`(XServerScreen 평소 종료, 런처 자동 재실행 안 함). 그 사이 알람을 끄면 **종료도 취소**
+     (사용자가 와서 직접 처리한다고 봄), `RELISTEN_MS`(10분) 뒤 다시 듣는다.
+     울림: 폰 기본 알람 소리(`RingtoneManager.TYPE_ALARM`, 없으면 벨소리·알림음)를 `MediaPlayer`로 `USAGE_ALARM` 재생 +
+     진동. 알림: 채널 `buff_alarm`(중요도 높음, 채널 자체 소리는 끔, 진행 중, 한영 병기, 제목 "버프 알람: 1분 뒤 게임 종료").
+     끄는 법: 알림의 "알람 끄기(종료 취소) / Stop" 버튼(`BuffAlarmReceiver`, 매니페스트 등록), 알림을 밀어 지움
+     (deleteIntent), 알림을 눌러 앱 열기(`MainActivity`가 extra `ACTION_STOP_ALARM`을 보고 `stopAlarm`). 옛 채널
+     `buff_auto_quit`은 지운다. 알림 권한이 없으면 알람·종료는 되지만 끌 수 없다.
    - **자리비움 재접속**(2026-12-17 사용자 요청): 버프를 기다리다 게임이 자리비움으로 캐릭터 선택 화면으로 내보내면
      다시 들어간다. BuffQuit이 로그아웃 때 저장 파일에 이유를 적는다: `BuffQuitDB.logout = { reason = "afk"|"buff"|"manual",
      time = epoch초 }`(이 이름·값은 BuffQuit과 맞춘 약속, 바꾸면 두 쪽 같이). 켜져 있는 동안 `POLL_MS`(3초)마다
@@ -168,8 +170,8 @@
    - 시험: `BuffSignalDetectorTest`(실제 `signal.wav` 복사본 `src/test/resources/buffquit/signal.wav`: 2번이면 파이썬과
      같은 3.61초에 종료, 1번은 안 끔, 5% 볼륨·48k/22.05k·잡음·음악 섞임 감지, 잡음·미끄러지는 음·A음만·무작위 음·무음
      30초는 반응 없음, `GameAudioTap.offer`로 MotionTap 없이 리스너가 한 번만 불림), `BuffAutoQuitTest`(Robolectric,
-     진짜 신호음 → 감지기 → 알람: 끌 때까지 울림·키는 안 보냄·게임 안 끔, 끈 뒤 10분 지나 다시 들음, 게임 종료·끄기
-     버튼으로 멈춤, 꺼져 있으면 안 켜짐; 재접속: 기록 읽기, "afk"만·새 기록만·한 번만, 15초 뒤 Enter, "buff"/"manual" 무시).
+     진짜 신호음 → 감지기 → 알람: 15초 간격 5번(1분) 뒤 65초에 게임 종료·키는 안 보냄, 그 사이 끄면 종료 취소, 끈 뒤
+     10분 지나 다시 들음, 게임 종료·끄기 버튼으로 멈춤, 꺼져 있으면 안 켜짐; 재접속: 기록 읽기, "afk"만·새 기록만·한 번만, 15초 뒤 Enter, "buff"/"manual" 무시).
 
 원본이 2.3.4에서 지역별 클라이언트 빌드 문제를 직접 고쳤으므로, 그 부분은 원본 코드를 그대로 쓴다.
 
@@ -458,6 +460,9 @@
   이 PC(Windows)에서 이 변경 전에도 실패한다(게임 빌드 파일 없음 등 환경 문제로 보임).
 - 2026-12-17: 신호음이 계속 울리는데 `/camp`로 안 나가는 일이 생겨(원인 모름) 사용자 요청으로 자동 접속 종료를 빼고
   끌 때까지 울리는 알람으로 바꿈. 런처 이름 "Buff alarm". 자리비움 재접속은 그대로. 알람·재접속 모두 폰 확인 전.
+- 2026-12-17: 같은 날 다시 "알람 5번(15초 간격) 뒤 게임 종료, 그 사이 끄면 종료 취소"로 바꿈. 게임 실행 중 알림
+  ("World of Warcraft is running")은 거슬린다고 해서 채널을 `game_session_min`(중요도 최소)으로 바꾸고 옛 `game_session`은
+  지움(포그라운드 서비스라 알림 자체를 없앨 수는 없음). 폰 확인 전.
 
 ## 남은 일
 

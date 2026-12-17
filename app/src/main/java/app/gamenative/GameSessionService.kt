@@ -16,8 +16,9 @@ import timber.log.Timber
  * Keeps the app in the foreground state while WoW runs, so it keeps running when the player switches apps (#88).
  * Without it, Android treats the backgrounded app as cached: it freezes the process within seconds, which drops the
  * connection to Blizzard's servers, and may kill it outright for memory. Players often need to switch apps mid-login to
- * read an authenticator code. The notification is low priority and silent; if notifications are turned off, Android
- * hides it but the service still works.
+ * read an authenticator code. A foreground service must show a notification; it is on a minimum-importance channel
+ * (no status bar icon, folded at the bottom of the shade, 2026-12-17 the player found it in the way); if notifications
+ * are turned off, Android hides it but the service still works.
  */
 class GameSessionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -41,7 +42,9 @@ class GameSessionService : Service() {
     private fun buildNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "Game running", NotificationManager.IMPORTANCE_LOW).apply {
+            // A channel's importance can't be lowered once made, so the old low-importance one is replaced.
+            manager.deleteNotificationChannel(OLD_CHANNEL_ID)
+            val channel = NotificationChannel(CHANNEL_ID, "Game running", NotificationManager.IMPORTANCE_MIN).apply {
                 description = "Shown while World of Warcraft is running, so it keeps running when you switch apps."
                 setShowBadge(false)
             }
@@ -61,11 +64,13 @@ class GameSessionService : Service() {
             .setContentIntent(openApp)
             .setOngoing(true)
             .setShowWhen(false)
+            .setPriority(Notification.PRIORITY_MIN)
             .build()
     }
 
     companion object {
-        private const val CHANNEL_ID = "game_session"
+        private const val OLD_CHANNEL_ID = "game_session"
+        private const val CHANNEL_ID = "game_session_min"
         private const val NOTIFICATION_ID = 1001
 
         @Volatile
