@@ -23,6 +23,9 @@ import timber.log.Timber;
  *
  * Wire format, all big-endian: repeated packets of
  * {@code int MAGIC ('MTA1'), int sampleRate, int frames, short[frames] mono samples}.
+ *
+ * The same mono sound also goes to {@link BuffSignalDetector} while a {@link BuffListener} is set ("Buff
+ * auto-quit"), whether or not MotionTap is connected. The detector runs on its own thread.
  */
 public final class GameAudioTap {
     public static final int PORT = 47621;
@@ -33,6 +36,28 @@ public final class GameAudioTap {
     private static final ArrayBlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(QUEUE);
     private static volatile boolean started = false;
     private static volatile ServerSocket server;
+
+    /** Told once when the BuffQuit add-on's quit signal is heard. Called on the detector thread. */
+    public interface BuffListener {
+        void onBuffSignal();
+    }
+
+    private static final class Chunk {
+        final int sampleRate;
+        final float[] mono;
+        final int generation;
+
+        Chunk(int sampleRate, float[] mono, int generation) {
+            this.sampleRate = sampleRate;
+            this.mono = mono;
+            this.generation = generation;
+        }
+    }
+
+    private static final ArrayBlockingQueue<Chunk> detectQueue = new ArrayBlockingQueue<>(QUEUE);
+    private static volatile BuffListener buffListener;
+    private static volatile int buffGeneration = 0;
+    private static boolean detectStarted = false;
 
     private GameAudioTap() {}
 
@@ -46,6 +71,63 @@ public final class GameAudioTap {
         Thread send = new Thread(GameAudioTap::sendLoop, "game-audio-tap-send");
         send.setDaemon(true);
         send.start();
+    }
+
+    /**
+     * Starts (or with null, stops) listening for the BuffQuit signal. Each call starts from a fresh detector, and
+     * the listener is told at most once.
+     */
+    public static synchronized void setBuffListener(BuffListener listener) {
+        buffGeneration++;
+        buffListener = listener;
+        detectQueue.clear();
+        if (listener != null && !detectStarted) {
+            detectStarted = true;
+            Thread detect = new Thread(GameAudioTap::detectLoop, "game-audio-buff-signal");
+            detect.setDaemon(true);
+            detect.start();
+        }
+    }
+
+    private static void detectLoop() {
+        BuffSignalDetector detector = null;
+        int generation = -1;
+        int heard = 0;
+        while (true) {
+            Chunk chunk;
+            try {
+                chunk = detectQueue.poll(1, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                return;
+            }
+            if (chunk == null) continue;
+            BuffListener listener = buffListener;
+            if (listener == null || chunk.generation != buffGeneration) continue;
+            if (detector == null || generation != chunk.generation || detector.rate != chunk.sampleRate) {
+                detector = new BuffSignalDetector(chunk.sampleRate);
+                generation = chunk.generation;
+                heard = 0;
+            }
+            boolean fire = detector.feed(chunk.mono);
+            if (detector.signals() != heard) {
+                heard = detector.signals();
+                Timber.tag("GameAudioTap").i("BuffQuit signal heard (%d) at %.2f s", heard, detector.seconds());
+            }
+            if (!fire) continue;
+            synchronized (GameAudioTap.class) {
+                // Only the listener that was armed for this sound, and only once.
+                if (buffListener != listener || buffGeneration != generation) continue;
+                buffListener = null;
+                buffGeneration++;
+            }
+            detector = null;
+            Timber.tag("GameAudioTap").i("BuffQuit signal confirmed, telling the listener");
+            try {
+                listener.onBuffSignal();
+            } catch (RuntimeException e) {
+                Timber.tag("GameAudioTap").e(e, "Buff signal listener failed");
+            }
+        }
     }
 
     public static boolean hasClients() {
@@ -104,20 +186,36 @@ public final class GameAudioTap {
      * audio thread: when the sender falls behind, the packet is dropped.
      */
     public static void offer(ByteBuffer data, ALSAClient.DataType type, int channels, int sampleRate) {
-        if (clients.isEmpty() || sampleRate <= 0 || channels <= 0) return;
-        byte[] packet = encode(data, type, channels, sampleRate);
-        if (packet != null) queue.offer(packet);
+        boolean tap = !clients.isEmpty();
+        BuffListener listener = buffListener;
+        if ((!tap && listener == null) || sampleRate <= 0 || channels <= 0) return;
+        float[] mono = mixMono(data, type, channels);
+        if (mono == null) return;
+        if (tap) queue.offer(packet(mono, sampleRate));
+        if (listener != null) detectQueue.offer(new Chunk(sampleRate, mono, buffGeneration));
     }
 
     /** Mixes {@code data} down to a mono 16-bit packet. Reads by absolute index, so the buffer's position is untouched. */
     static byte[] encode(ByteBuffer data, ALSAClient.DataType type, int channels, int sampleRate) {
+        float[] mono = mixMono(data, type, channels);
+        return mono == null ? null : packet(mono, sampleRate);
+    }
+
+    private static byte[] packet(float[] mono, int sampleRate) {
+        ByteBuffer out = ByteBuffer.allocate(12 + mono.length * 2).order(ByteOrder.BIG_ENDIAN);
+        out.putInt(MAGIC).putInt(sampleRate).putInt(mono.length);
+        for (float v : mono) out.putShort((short) Math.round(v * 32767f));
+        return out.array();
+    }
+
+    /** Mixes {@code data} down to mono samples clipped to -1..1, or null when it holds no whole frame. */
+    static float[] mixMono(ByteBuffer data, ALSAClient.DataType type, int channels) {
         int frameBytes = type.byteCount * channels;
         int frames = data.limit() / frameBytes;
         if (frames <= 0) return null;
         ByteBuffer src = data.duplicate();
         src.order(type == ALSAClient.DataType.S16BE || type == ALSAClient.DataType.FLOATBE ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN);
-        ByteBuffer out = ByteBuffer.allocate(12 + frames * 2).order(ByteOrder.BIG_ENDIAN);
-        out.putInt(MAGIC).putInt(sampleRate).putInt(frames);
+        float[] mono = new float[frames];
         for (int f = 0; f < frames; f++) {
             float sum = 0f;
             int base = f * frameBytes;
@@ -139,8 +237,8 @@ public final class GameAudioTap {
             float v = sum / channels;
             if (v > 1f) v = 1f;
             else if (v < -1f) v = -1f;
-            out.putShort((short) Math.round(v * 32767f));
+            mono[f] = v;
         }
-        return out.array();
+        return mono;
     }
 }

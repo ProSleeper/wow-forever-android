@@ -124,6 +124,31 @@
      anchor는 게임 화면 비율), `WowTouchAnchorTest`(Robolectric으로 진짜 `ControlsProfile`/`InputControlsView`에 불러와
      만들 때 뷰 크기가 달라도 칸이 표 자리 1.5px 안, 패드 버튼은 그대로, 저장·크기 변경·손으로 옮김 때 anchor).
 
+7. **버프 자동 종료**(`BuffAutoQuit.kt`, `com/winlator/alsaserver/BuffSignalDetector.java`, 2026-12-17)
+   - 사용자 애드온 **BuffQuit**(별도 저장소 `auto-web/buffquit`)이 지켜보는 두 월드버프(스톰윈드의 힘 460939, 용사냥꾼
+     재집결의 외침 22888)가 모두 생기면 신호음 BQ1을 2초마다 낸다. 애드온은 Quit/Logout이 보호 함수라 게임을 끌 수
+     없어서, WFA가 게임 소리에서 그 신호음을 듣고 게임을 끈다. 화면이 꺼져 있어도 동작해야 한다.
+   - 규격은 BuffQuit의 `docs/SIGNAL.md`, 정본은 `tools/bqsignal.py`의 `Detector`. `BuffSignalDetector`는 그것을 숫자까지
+     그대로 옮긴 것이다(10ms 블록 Goertzel 1850/2750Hz, 비율 0.35·RMS 0.003, 6~18블록 토막 번갈아 5개 = 신호 1번,
+     8초 안에 2번 = 종료). 규격이 바뀌면 두 쪽을 같이 고친다.
+   - 소리는 ALSA 경로(`GameAudioTap.offer`)에서만 지나가므로 **"MotionTap sound: On"이어야 한다**. MotionTap 클라이언트가
+     없어도 `GameAudioTap.setBuffListener`가 있으면 모노로 섞어 별도 스레드(큐 64개, 밀리면 버림)의 감지기에 넣는다.
+     리스너는 한 번만 불린다.
+   - 런처 링크 줄 "Buff auto-quit: On / Off"(기본 On, MotionTap sound가 꺼져 있으면 "(needs MotionTap sound)").
+     게임이 ALSA로 시작할 때 `BuffAutoQuit.arm`(XServerScreen의 `GameAudioTap.start` 옆), `exit()`에서 `disarm`.
+   - 감지되면 메인 스레드에서 알림("버프 감지로 게임 종료", 채널 `buff_auto_quit`, 중요도 높음)을 띄우고
+     `AndroidEvent.ForceCloseApp`을 보낸다. XServerScreen이 평소 종료(`exit()`)를 하고, 런처는 자동 재실행을 끈다.
+     알림은 Android 13+에서 `POST_NOTIFICATIONS` 권한이 필요해서, 런처가 기능이 켜져 있고 MotionTap sound가 켜져
+     있으면 한 번 묻고, 버튼으로 켤 때도 묻는다. 권한이 없어도 게임은 끈다.
+   - 화면 꺼짐: WoW 컨테이너는 `suspendPolicy NEVER`라 화면이 꺼져도 게임을 멈추지 않고, `GameSessionService`가
+     포그라운드 서비스다. 다만 포그라운드 서비스만으로는 CPU가 잠들 수 있어(소리가 나는 동안은 AudioFlinger가 깨워
+     두지만 장담 못 함), 켜져 있는 동안 부분 wake lock(`WAKE_LOCK`, 최대 12시간)을 잡는다. 포그라운드 서비스가 있는
+     앱은 Doze에서도 wake lock이 유지된다. 삼성 기기에서는 앱 배터리 설정을 "제한 없음"으로 두는 것이 안전하다
+     (절전 앱·깊은 절전에 들어가면 포그라운드 서비스도 막힐 수 있음).
+   - 시험: `BuffSignalDetectorTest`(실제 `signal.wav` 복사본 `src/test/resources/buffquit/signal.wav`: 2번이면 파이썬과
+     같은 3.61초에 종료, 1번은 안 끔, 5% 볼륨·48k/22.05k·잡음·음악 섞임 감지, 잡음·미끄러지는 음·A음만·무작위 음·무음
+     30초는 반응 없음, `GameAudioTap.offer`로 MotionTap 없이 리스너가 한 번만 불림).
+
 원본이 2.3.4에서 지역별 클라이언트 빌드 문제를 직접 고쳤으므로, 그 부분은 원본 코드를 그대로 쓴다.
 
 원본도 2.4.6-rc2(#43)에서 키 없는 문자(키릴 문자 등)를 보내기 시작했다. 방식은 같지만 키코드 93 하나만 쓰고
@@ -403,6 +428,7 @@
   같은 날 실제 PC UI를 켜는 것처럼 보인다고 해서 "PC형 UI"(영어 "PC-style UI")로 다시 바꿈.
 - 2026-12-16: 초기화 메뉴를 "UI 초기화"로 바꾸고 켜져 있는 배치만 초기화(A → 기본 배치, B → 지금 A + 28칸). 폰 확인 전.
   이 날 "PC형 UI" 이름과 "UI 초기화"는 사용자 요청으로 푸시를 미뤘다(다음 변경과 함께 올림).
+- 2026-12-17: 버프 자동 종료(위 7번)를 추가했다. 단위 테스트와 빌드까지만 확인했고, 폰에서 `/bq 시험`으로 실제 게임 소리 감지·화면 꺼짐 동작은 아직이다.
 
 ## 남은 일
 

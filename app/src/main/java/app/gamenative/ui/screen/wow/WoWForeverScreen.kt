@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VolumeUp
@@ -113,6 +114,7 @@ fun WoWForeverScreen(
     var hasSavedLogin by remember { mutableStateOf(BattleNetSignIn.load(context) != null) }
     var browserLogin by remember { mutableStateOf(BattleNetBrowserLogin.enabled(context)) }
     var motionTapSound by remember { mutableStateOf(MotionTapSound.enabled(context)) }
+    var buffAutoQuit by remember { mutableStateOf(BuffAutoQuit.enabled(context)) }
     var fourWayDpad by remember { mutableStateOf(com.winlator.inputcontrols.FourWayDpad.enabled) }
     var gpuTiling by remember { mutableStateOf(GpuTiling.enabled(context)) }
     var wineEsync by remember { mutableStateOf(WineEsync.enabled(context)) }
@@ -331,6 +333,21 @@ fun WoWForeverScreen(
                 errorMessage = "Add-on import failed: ${e.message}"
             }
         }
+    }
+
+    // Buff auto-quit tells the player with a notification after it closes the game (often with the screen off).
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) SnackbarManager.show("Without notifications, Buff auto-quit still closes the game but can't tell you.")
+    }
+    fun askForBuffNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !BuffAutoQuit.canNotify(context)) {
+            BuffAutoQuit.setAskedForNotifications(context)
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    // Buff auto-quit is on by default; ask once for notifications when it can actually run (MotionTap sound on).
+    LaunchedEffect(buffAutoQuit, motionTapSound) {
+        if (buffAutoQuit && motionTapSound && !BuffAutoQuit.askedForNotifications(context)) askForBuffNotifications()
     }
 
     // An AdrenoTools driver zip (Qualcomm 842.x, a newer Turnip, ...). It is picked right away; see GpuDriver.
@@ -832,6 +849,26 @@ fun WoWForeverScreen(
                             SnackbarManager.show(
                                 if (motionTapSound) "Game sound goes to MotionTap from the next launch (ALSA audio)."
                                 else "Back to PulseAudio from the next launch.",
+                            )
+                        }
+                        // Closes the game when the BuffQuit add-on's signal is heard; needs the ALSA sound above.
+                        LinkButton(
+                            text = when {
+                                !buffAutoQuit -> "Buff auto-quit: Off"
+                                motionTapSound -> "Buff auto-quit: On"
+                                else -> "Buff auto-quit: On (needs MotionTap sound)"
+                            },
+                            icon = Icons.Default.PowerSettingsNew,
+                        ) {
+                            buffAutoQuit = !buffAutoQuit
+                            BuffAutoQuit.setEnabled(context, buffAutoQuit)
+                            if (buffAutoQuit) askForBuffNotifications()
+                            SnackbarManager.show(
+                                when {
+                                    !buffAutoQuit -> "The game no longer closes on BuffQuit's signal."
+                                    motionTapSound -> "From the next launch the game closes when BuffQuit signals both buffs."
+                                    else -> "Also turn on MotionTap sound: the signal is only heard on ALSA audio."
+                                },
                             )
                         }
                         // For controllers whose D-pad slips onto a neighbouring direction when pressed hard.
