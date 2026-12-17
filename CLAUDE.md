@@ -145,6 +145,14 @@
      `disarm`(wake lock 풂). 알림은 채널 `buff_auto_quit`(중요도 높음): 입력 시작·나감·못 나가서 앱 끔, 한영 병기.
      앱을 끌 때는 `AndroidEvent.ForceCloseApp` → XServerScreen 평소 종료(`exit()`), 런처는 자동 재실행을 끈다.
      알려진 틈: 채팅창에 쓰다 만 글이 있으면 첫 Enter가 그 글을 보내고 글자 키가 단축키로 들어갈 수 있다(다음 시도에서 나감).
+   - **자리비움 재접속**(2026-12-17 사용자 요청): 버프를 기다리다 게임이 자리비움으로 캐릭터 선택 화면으로 내보내면
+     다시 들어간다. BuffQuit이 로그아웃 때 저장 파일에 이유를 적는다: `BuffQuitDB.logout = { reason = "afk"|"buff"|"manual",
+     time = epoch초 }`(이 이름·값은 BuffQuit과 맞춘 약속, 바꾸면 두 쪽 같이). 켜져 있는 동안 `POLL_MS`(3초)마다
+     `_forever_/WTF/Account/*/SavedVariables/BuffQuit.lua`의 수정 시각을 보고, 바뀌면 읽어서(`parseLogout`) "afk"이고
+     폰 시계와 `RECORD_MAX_AGE_S`(120초) 안이며 같은 기록이 아니면(`shouldRelog`) `RELOG_DELAY_MS`(15초) 뒤 Enter 한 번
+     (캐릭터 선택 화면의 기본 동작 = 고른 캐릭터로 접속). `/camp` 중(`attempts > 0`)이거나 "buff"/"manual"이면 안 함.
+     arm 때 있던 파일 상태는 기준으로만 기억(예전 기록에 반응 안 함). 게임 폴더는 `prepareLaunch`가 `BuffAutoQuit.gameRoot`에 넣는다.
+     Enter가 너무 일러 접속이 안 되면 다시 누르지 않는다(세상 안에서 Enter는 채팅창을 열기 때문).
      알림은 Android 13+에서 `POST_NOTIFICATIONS` 권한이 필요해서, 런처가 기능이 켜져 있고 MotionTap sound가 켜져
      있으면 한 번 묻고, 버튼으로 켤 때도 묻는다. 권한이 없어도 게임은 끈다.
    - 화면 꺼짐: WoW 컨테이너는 `suspendPolicy NEVER`라 화면이 꺼져도 게임을 멈추지 않고, `GameSessionService`가
@@ -439,7 +447,10 @@
   이 날 "PC형 UI" 이름과 "UI 초기화"는 사용자 요청으로 푸시를 미뤘다(다음 변경과 함께 올림).
 - 2026-12-17: 버프 자동 종료(위 7번)를 추가했다. 단위 테스트와 빌드까지만 확인했고, 폰에서 `/bq 시험`으로 실제 게임 소리 감지·화면 꺼짐 동작은 아직이다.
 - 2026-12-17: 사용자가 폰에서 신호음 감지 → 게임 꺼짐을 확인했다. 같은 날 사용자 요청으로 앱을 끄는 대신 `/camp`로
-  캐릭터 선택 화면으로 나가게 바꿈(`BuffAutoQuitTest` 6개). `/camp` 입력은 폰 확인 전.
+  캐릭터 선택 화면으로 나가게 바꿈(`BuffAutoQuitTest` 6개). 사용자가 폰에서 `/camp`로 나가는 것을 확인했다.
+- 2026-12-17: 자리비움 재접속(위 7번)을 넣었다(`BuffAutoQuitTest` 11개). BuffQuit 애드온 쪽 기록(`BuffQuitDB.logout`)은
+  BuffQuit 세션에 요청함. 둘 다 게임 안 확인 전. 참고: `BattleNetBrowserLoginTest` 9개와 `WowMachineIdentityTest` 1개는
+  이 PC(Windows)에서 이 변경 전에도 실패한다(게임 빌드 파일 없음 등 환경 문제로 보임).
 
 ## 남은 일
 

@@ -167,4 +167,109 @@ class BuffAutoQuitTest {
         assertFalse(BuffAutoQuit.armed())
         BuffAutoQuit.setEnabled(context, true)
     }
+
+    // --- AFK relog -------------------------------------------------------------------------------------------
+
+    private fun savedVariablesText(reason: String, time: Long) = """
+BuffQuitDB = {
+["watch"] = {
+460939, -- [1]
+22888, -- [2]
+},
+["logout"] = {
+["time"] = $time,
+["reason"] = "$reason",
+},
+["version"] = 6,
+}
+"""
+
+    private fun now() = System.currentTimeMillis() / 1000
+
+    private fun gameRootWithAccount(): Pair<java.io.File, java.io.File> {
+        val root = java.io.File(context.cacheDir, "game-" + System.nanoTime())
+        val file = java.io.File(root, "_forever_/WTF/Account/ABC123#1/SavedVariables/BuffQuit.lua")
+        file.parentFile!!.mkdirs()
+        return root to file
+    }
+
+    private fun write(file: java.io.File, text: String, modified: Long) {
+        file.writeText(text)
+        file.setLastModified(modified)
+    }
+
+    @Test
+    fun parseLogout_readsTheReasonAndTime_inAnyOrder() {
+        assertEquals(BuffAutoQuit.LogoutRecord("afk", 1734400000), BuffAutoQuit.parseLogout(savedVariablesText("afk", 1734400000)))
+        assertEquals(
+            BuffAutoQuit.LogoutRecord("buff", 5),
+            BuffAutoQuit.parseLogout("BuffQuitDB = {\n[\"logout\"] = {\n[\"reason\"] = \"buff\",\n[\"time\"] = 5,\n},\n}\n"),
+        )
+        assertEquals(null, BuffAutoQuit.parseLogout("BuffQuitDB = {\n[\"version\"] = 6,\n}\n"))
+        assertEquals(null, BuffAutoQuit.parseLogout("BuffQuitDB = {\n[\"logout\"] = {\n[\"reason\"] = \"afk\",\n},\n}\n"))
+    }
+
+    @Test
+    fun shouldRelog_onlyForAFreshAfkRecord_once() {
+        val t = 1_000_000L
+        val afk = BuffAutoQuit.LogoutRecord("afk", t)
+        assertTrue(BuffAutoQuit.shouldRelog(afk, t + 10, null))
+        assertFalse(BuffAutoQuit.shouldRelog(BuffAutoQuit.LogoutRecord("buff", t), t + 10, null))
+        assertFalse(BuffAutoQuit.shouldRelog(BuffAutoQuit.LogoutRecord("manual", t), t + 10, null))
+        assertFalse(BuffAutoQuit.shouldRelog(afk, t + BuffAutoQuit.RECORD_MAX_AGE_S + 1, null))
+        assertFalse(BuffAutoQuit.shouldRelog(afk, t + 10, afk))
+        assertFalse(BuffAutoQuit.shouldRelog(null, t, null))
+    }
+
+    @Test
+    fun afkLogout_pressesEnterOnTheCharacterSelectScreen() {
+        val (root, file) = gameRootWithAccount()
+        write(file, savedVariablesText("afk", now() - 3600), 1_000_000L) // an old one, there before the game
+        BuffAutoQuit.gameRoot = root
+        BuffAutoQuit.setEnabled(context, true)
+        BuffAutoQuit.arm(context) { key, down -> pressed += key to down }
+
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS * 3))
+        assertTrue(pressed.isEmpty())
+
+        write(file, savedVariablesText("afk", now()), 2_000_000L)
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS + BuffAutoQuit.RELOG_DELAY_MS - 1000))
+        assertTrue(pressed.isEmpty()) // gives the character select screen time to come up
+        looper.idleFor(Duration.ofMillis(2000))
+        assertEquals(listOf(Binding.KEY_ENTER to true, Binding.KEY_ENTER to false), pressed.toList())
+
+        // The same record read again (the file touched without a new logout) doesn't press again.
+        file.setLastModified(3_000_000L)
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS + BuffAutoQuit.RELOG_DELAY_MS + 1000))
+        assertEquals(2, pressed.size)
+        assertTrue(BuffAutoQuit.armed())
+    }
+
+    @Test
+    fun buffOrManualLogout_isLeftAlone() {
+        val (root, file) = gameRootWithAccount()
+        BuffAutoQuit.gameRoot = root
+        BuffAutoQuit.setEnabled(context, true)
+        BuffAutoQuit.arm(context) { key, down -> pressed += key to down }
+
+        write(file, savedVariablesText("buff", now()), 2_000_000L)
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS + BuffAutoQuit.RELOG_DELAY_MS + 1000))
+        write(file, savedVariablesText("manual", now()), 3_000_000L)
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS + BuffAutoQuit.RELOG_DELAY_MS + 1000))
+        assertTrue(pressed.isEmpty())
+    }
+
+    @Test
+    fun afkRecord_whileLoggingOutForTheBuffs_isLeftAlone() {
+        val (root, file) = gameRootWithAccount()
+        BuffAutoQuit.gameRoot = root
+        BuffAutoQuit.setEnabled(context, true)
+        BuffAutoQuit.arm(context) { key, down -> pressed += key to down }
+
+        hearSignal() // /camp typed
+        val typed = pressed.size
+        write(file, savedVariablesText("afk", now()), 2_000_000L)
+        looper.idleFor(Duration.ofMillis(BuffAutoQuit.POLL_MS + BuffAutoQuit.RELOG_DELAY_MS + 1000))
+        assertEquals(typed, pressed.size)
+    }
 }

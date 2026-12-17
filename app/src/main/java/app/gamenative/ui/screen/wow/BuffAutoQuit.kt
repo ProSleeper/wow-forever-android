@@ -18,6 +18,7 @@ import app.gamenative.R
 import app.gamenative.events.AndroidEvent
 import com.winlator.alsaserver.GameAudioTap
 import com.winlator.inputcontrols.Binding
+import java.io.File
 import timber.log.Timber
 
 /**
@@ -34,6 +35,13 @@ import timber.log.Timber
  * add-on keeps playing the signal until the character has left the world, so after the countdown it listens again:
  * signal still there → type `/camp` again (moving or combat cancels the countdown), at most [MAX_ATTEMPTS] times,
  * then close the app as before; quiet for [QUIET_MS] → logged out, stop.
+ *
+ * AFK relog: the game itself logs an idle character out to the character select screen, which would end the wait
+ * for the buffs. BuffQuit writes why the character left the world into its saved variables when it logs out
+ * (`BuffQuitDB.logout = { reason = "afk" | "buff" | "manual", time = <epoch s> }`, the file is written at logout).
+ * While armed this looks at `_forever_/WTF/Account/<account>/SavedVariables/BuffQuit.lua` every [POLL_MS]; on a fresh
+ * "afk" record it presses Enter on the character select screen after [RELOG_DELAY_MS], which enters the world with
+ * the selected character. "buff" and "manual" are left alone.
  *
  * While armed it holds a partial wake lock, so the CPU keeps running the game and the detector with the screen
  * off. The game session's foreground service keeps that wake lock honoured in Doze.
@@ -56,6 +64,18 @@ internal object BuffAutoQuit {
     /** Listening this long after the countdown without hearing the signal means the character has left the world. */
     const val QUIET_MS = 20_000L
 
+    /** How often the saved variables are looked at for an AFK logout. */
+    const val POLL_MS = 3_000L
+
+    /** After an AFK logout record: time for the character select screen to come up before Enter. */
+    const val RELOG_DELAY_MS = 15_000L
+
+    /** A logout record older than this (or this far ahead of the phone's clock) is not acted on. */
+    const val RECORD_MAX_AGE_S = 120L
+
+    /** Why BuffQuit's character left the world, from its saved variables. */
+    data class LogoutRecord(val reason: String, val time: Long)
+
     /** A key going down or up, [delayMs] after the step before it. */
     data class KeyStep(val key: Binding, val down: Boolean, val delayMs: Long)
 
@@ -72,6 +92,69 @@ internal object BuffAutoQuit {
     private var appContext: Context? = null
 
     private var attempts = 0
+
+    /** The game folder (with `_forever_` in it), set when the game is prepared. */
+    @Volatile
+    var gameRoot: File? = null
+
+    /** BuffQuit.lua files and when each was last seen written; a file that changes is read again. */
+    private val seen = HashMap<File, Long>()
+    private var lastRelogRecord: LogoutRecord? = null
+
+    private val poll = object : Runnable {
+        override fun run() {
+            if (appContext == null) return
+            checkLogout()
+            main.postDelayed(this, POLL_MS)
+        }
+    }
+
+    /** BuffQuit's saved variables for every account in [root]. */
+    fun savedVariables(root: File): List<File> =
+        File(root, "${WowClientDownloader.FLAVOR_DIR}/WTF/Account").listFiles()
+            ?.mapNotNull { File(it, "SavedVariables/BuffQuit.lua").takeIf { file -> file.isFile } }
+            .orEmpty()
+
+    /** Reads `BuffQuitDB.logout` from a saved variables file; null when there is none. */
+    fun parseLogout(text: String): LogoutRecord? {
+        val block = Regex("""\["logout"]\s*=\s*\{([^{}]*)}""").find(text)?.groupValues?.get(1) ?: return null
+        val reason = Regex("""\["reason"]\s*=\s*"([^"]*)"""").find(block)?.groupValues?.get(1) ?: return null
+        val time = Regex("""\["time"]\s*=\s*(\d+)""").find(block)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+        return LogoutRecord(reason, time)
+    }
+
+    /** Whether [record] calls for entering the world again, at [nowSeconds] (epoch). */
+    fun shouldRelog(record: LogoutRecord?, nowSeconds: Long, last: LogoutRecord?): Boolean =
+        record != null && record.reason == "afk" && record != last &&
+            kotlin.math.abs(nowSeconds - record.time) <= RECORD_MAX_AGE_S
+
+    private fun rememberSavedVariables() {
+        seen.clear()
+        gameRoot?.let { root -> savedVariables(root).forEach { seen[it] = it.lastModified() } }
+    }
+
+    private fun checkLogout() {
+        val root = gameRoot ?: return
+        val press = keys ?: return
+        for (file in savedVariables(root)) {
+            val modified = file.lastModified()
+            if (seen[file] == modified) continue
+            seen[file] = modified
+            val record = runCatching { parseLogout(file.readText()) }.getOrNull()
+            Timber.i("Buff auto-quit: %s written, logout record %s", file.path, record)
+            // Logging out for the buffs (or being in the middle of it) is never undone.
+            if (attempts > 0) continue
+            if (!shouldRelog(record, System.currentTimeMillis() / 1000, lastRelogRecord)) continue
+            lastRelogRecord = record
+            Timber.i("Buff auto-quit: AFK logout, entering the world again in %d s", RELOG_DELAY_MS / 1000)
+            main.postDelayed({
+                if (keys === press && attempts == 0) {
+                    press(Binding.KEY_ENTER, true)
+                    main.postDelayed({ if (keys === press) press(Binding.KEY_ENTER, false) }, 50)
+                }
+            }, RELOG_DELAY_MS)
+        }
+    }
 
     private val loggedOut = Runnable {
         val app = appContext ?: return@Runnable
@@ -131,6 +214,8 @@ internal object BuffAutoQuit {
         appContext = app
         this.keys = keys
         attempts = 0
+        lastRelogRecord = null
+        rememberSavedVariables()
         try {
             val power = app.getSystemService(PowerManager::class.java)
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WFA:BuffAutoQuit").apply {
@@ -141,6 +226,7 @@ internal object BuffAutoQuit {
             Timber.w(e, "Buff auto-quit couldn't keep the CPU awake")
         }
         listen(app)
+        main.postDelayed(poll, POLL_MS)
         Timber.i("Buff auto-quit armed")
     }
 

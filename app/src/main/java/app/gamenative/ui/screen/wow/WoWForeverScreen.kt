@@ -1520,6 +1520,8 @@ internal fun fitScreenSize(baseSize: String, aspect: Float): String {
 }
 
 private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, screenSize: String, onStatus: (String) -> Unit): String {
+    // Buff auto-quit reads BuffQuit's saved variables from here to enter the world again after an AFK logout.
+    BuffAutoQuit.gameRoot = gameRoot
     installBundledComponents(context, onStatus)
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
