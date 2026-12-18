@@ -1504,7 +1504,7 @@ public class InputControlsView extends View {
                     float y = event.getY(actionIndex);
 
                     if (radialStickPad.getShown()
-                            && radialStickPad.down(pointerId, x, y, isOnNonCellElement(x, y))) {
+                            && radialStickPad.down(pointerId, x, y, isOnRadialMenuButton(x, y))) {
                         handled = true;
                         invalidate();
                         break;
@@ -1705,11 +1705,15 @@ public class InputControlsView extends View {
         invalidate();
     }
 
-    /** True when (x, y) is on a button that is not a cell (START, the D-pad, ...): the pad leaves it alone. */
-    private boolean isOnNonCellElement(float x, float y) {
+    /**
+     * True when (x, y) is on a button the radial menu itself reads (START, B, LB/RB, the D-pad): the
+     * pad leaves those alone. Everything else under it (cells, the right stick, R3, ...) is covered:
+     * on the phone the right stick and R3 sat in the middle of the cells and took the drags.
+     */
+    private boolean isOnRadialMenuButton(float x, float y) {
         if (profile == null) return false;
         for (ControlElement element : profile.getElements()) {
-            if (!RadialStickPad.isCell(element) && element.containsPoint(x, y)) return true;
+            if (element.containsPoint(x, y) && RadialStickPad.isRadialMenuButton(element)) return true;
         }
         return false;
     }

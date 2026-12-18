@@ -1,6 +1,7 @@
 package app.gamenative.ui.screen.xserver
 
 import android.graphics.RectF
+import com.winlator.inputcontrols.Binding
 import com.winlator.inputcontrols.ControlElement
 import kotlin.math.sqrt
 
@@ -20,8 +21,10 @@ import kotlin.math.sqrt
  * - A tap without a drag hides it and goes to the button under the finger as a normal tap: when
  *   the pad is up but the menu is not, the cells still work (on release instead of on press).
  *
- * Touches that land on another button (START, the D-pad, ...) are never taken. Pure logic: the
- * view feeds it touches and sends what it returns.
+ * The pad lies over every button in its area (cells, and the right stick or R3 when the player's
+ * layout puts them there: on the phone they took the drags, 2026-12-18) except the ones the menu
+ * itself reads ([isRadialMenuButton]: START, B, LB/RB, the D-pad). Pure logic: the view feeds it
+ * touches and sends what it returns.
  */
 class RadialStickPad {
     enum class Release { NONE, TAP, PICK, CANCEL }
@@ -47,6 +50,7 @@ class RadialStickPad {
     /** Shows the pad over [cells] (the cells' bounds), [radiusPx] being a full stick push. False if there are no cells. */
     fun show(cells: RectF, radiusPx: Float): Boolean {
         if (cells.isEmpty) return false
+        if (!shown) cancelTouch()
         region.set(cells)
         radius = radiusPx.coerceAtLeast(1f)
         shown = true
@@ -126,6 +130,23 @@ class RadialStickPad {
 
         /** The game starts picking above 0.5 (`thresholdSq = 0.25`). */
         const val PICK = 0.5f
+
+        /** Buttons the radial menu reads (`GamepadRadialMixin:OnLoad`): START, B, LB/RB, the D-pad. */
+        private val menuButtons = setOf(
+            Binding.GAMEPAD_BUTTON_START, Binding.GAMEPAD_BUTTON_B, Binding.GAMEPAD_BUTTON_L1, Binding.GAMEPAD_BUTTON_R1,
+            Binding.GAMEPAD_DPAD_UP, Binding.GAMEPAD_DPAD_RIGHT, Binding.GAMEPAD_DPAD_DOWN, Binding.GAMEPAD_DPAD_LEFT,
+        )
+
+        /** Whether a touch on [element] should reach it while the pad is up (one of its bindings is a [menuButtons]). */
+        @JvmStatic
+        fun isRadialMenuButton(element: ControlElement): Boolean {
+            if (isCell(element)) return false
+            for (i in 0 until 4) {
+                val combo = element.getBindingComboAt(i) ?: continue
+                if (menuButtons.any { combo.contains(it) }) return true
+            }
+            return false
+        }
 
         /** Whether [element] is one of the 28 cells (see [WowTouchLayout.isCell] for the file form). */
         @JvmStatic

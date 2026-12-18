@@ -340,7 +340,14 @@ class WowTouchAnchorTest {
                 put(BindingCombo.of(Binding.GAMEPAD_BUTTON_START).toJsonValue())
                 repeat(3) { put(BindingCombo.none().toJsonValue()) }
             })
-        padJson.getJSONArray("elements").put(start)
+        // The right stick and R3 where the shipped pad has them: in the middle of the cells.
+        val stick = JSONObject().put("type", "STICK").put("shape", "CIRCLE").put("x", 0.784).put("y", 0.733)
+            .put("scale", 1.0).put("toggleSwitch", false).put("text", "").put("iconId", 0)
+            .put("bindings", JSONArray().apply {
+                listOf(Binding.GAMEPAD_RIGHT_THUMB_UP, Binding.GAMEPAD_RIGHT_THUMB_RIGHT, Binding.GAMEPAD_RIGHT_THUMB_DOWN, Binding.GAMEPAD_RIGHT_THUMB_LEFT)
+                    .forEach { put(BindingCombo.of(it).toJsonValue()) }
+            })
+        padJson.getJSONArray("elements").put(start).put(stick)
         val json = WowTouchLayout.profileJson(padJson, 2184, 1968, 2184f / 1968f)
         val file = ControlsProfile.getProfileFile(context, 9100)
         file.parentFile?.mkdirs()
@@ -407,5 +414,22 @@ class WowTouchAnchorTest {
         profile.loadElements(icView)
         icView.handleInputEvent(Binding.GAMEPAD_BUTTON_START, true)
         assertFalse(icView.radialStickPad.shown)
+    }
+
+    @Test
+    fun thePad_liesOverTheRightStick_inTheMiddleOfTheCells() {
+        val (icView, profile) = touchView()
+        val pad = icView.radialStickPad
+        icView.handleInputEvent(Binding.GAMEPAD_BUTTON_START, true)
+        val x = 0.784f * icView.maxWidth
+        val y = 0.733f * icView.maxHeight
+        touch(icView, android.view.MotionEvent.ACTION_DOWN, x, y)
+        assertTrue(pad.owns(0))
+        touch(icView, android.view.MotionEvent.ACTION_MOVE, x, y - 300f)
+        assertEquals(0f, profile.gamepadState.thumbRX, 0.01f)
+        assertEquals(-1f, profile.gamepadState.thumbRY, 0.01f)
+        touch(icView, android.view.MotionEvent.ACTION_UP, x, y - 300f)
+        assertEquals(0f, profile.gamepadState.thumbRY, 0.001f)
+        assertFalse(pad.shown)
     }
 }
