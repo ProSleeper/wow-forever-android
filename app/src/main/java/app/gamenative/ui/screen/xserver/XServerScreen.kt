@@ -547,6 +547,7 @@ fun XServerScreen(
     var showTouchGestureDialog by remember { mutableStateOf(false) }
     var showShooterModeDialog by remember(container.id) { mutableStateOf(false) }
     var showWowTouchResetDialog by remember { mutableStateOf(false) }
+    var showWowTouchCellsResetDialog by remember { mutableStateOf(false) }
     // "PC UI on" in the quick menu: purple while the WoW touch layout is in use.
     var isWowTouchActive by remember(container.id) { mutableStateOf(WowTouchLayout.isActive(container)) }
     var isTouchscreenModeActive by remember { mutableStateOf(container.isTouchscreenMode) }
@@ -1398,6 +1399,15 @@ fun XServerScreen(
 
             QuickMenuAction.WOW_TOUCH_RESET -> {
                 showWowTouchResetDialog = true
+                true
+            }
+
+            QuickMenuAction.WOW_TOUCH_CELLS_RESET -> {
+                if (WowTouchLayout.exists(container)) {
+                    showWowTouchCellsResetDialog = true
+                } else {
+                    SnackbarManager.show(context.getString(R.string.wow_touch_cells_reset_none))
+                }
                 true
             }
 
@@ -2987,6 +2997,40 @@ fun XServerScreen(
             message = context.getString(
                 if (resetsTouchLayout) R.string.wow_touch_reset_message else R.string.wow_touch_reset_pad_message,
             ) + "\n\n" + sizes,
+        )
+    }
+
+    if (showWowTouchCellsResetDialog) {
+        app.gamenative.ui.component.dialog.MessageDialog(
+            visible = true,
+            onDismissRequest = { showWowTouchCellsResetDialog = false },
+            onDismissClick = { showWowTouchCellsResetDialog = false },
+            onConfirmClick = {
+                showWowTouchCellsResetDialog = false
+                val manager = PluviaApp.inputControlsManager ?: InputControlsManager(context)
+                val icView = PluviaApp.inputControlsView
+                // Only the 28 cells are made again; the pad buttons of the PC-style UI stay where the player put them.
+                val profile = WowTouchLayout.resetCells(
+                    context,
+                    container,
+                    manager,
+                    icView?.width ?: 0,
+                    icView?.height ?: 0,
+                    xServerView?.getxServer()?.screenInfo.aspect(),
+                )
+                when {
+                    profile == null -> SnackbarManager.show(context.getString(R.string.wow_touch_cells_reset_failed))
+                    isWowTouchActive -> {
+                        if (icView != null && icView.width > 0 && icView.height > 0) profile.loadElements(icView)
+                        applyWowTouchProfile(profile, R.string.wow_touch_cells_reset_done)
+                    }
+                    else -> SnackbarManager.show(context.getString(R.string.wow_touch_cells_reset_done))
+                }
+            },
+            confirmBtnText = context.getString(R.string.wow_touch_reset_confirm),
+            dismissBtnText = context.getString(android.R.string.cancel),
+            title = context.getString(R.string.wow_touch_cells_reset),
+            message = context.getString(R.string.wow_touch_cells_reset_message),
         )
     }
 

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Gamepad
@@ -122,6 +123,7 @@ object QuickMenuAction {
     const val GYRO = 11
     const val WOW_TOUCH_LAYOUT = 12
     const val WOW_TOUCH_RESET = 13
+    const val WOW_TOUCH_CELLS_RESET = 14
 }
 
 private object QuickMenuTab {
@@ -426,6 +428,14 @@ fun QuickMenu(
                 id = QuickMenuAction.WOW_TOUCH_RESET,
                 icon = Icons.Default.RestartAlt,
                 labelResId = R.string.wow_touch_reset,
+                accentColor = PluviaTheme.colors.accentPurple,
+            )
+        )
+        add(
+            QuickMenuItem(
+                id = QuickMenuAction.WOW_TOUCH_CELLS_RESET,
+                icon = Icons.Default.GridOn,
+                labelResId = R.string.wow_touch_cells_reset,
                 accentColor = PluviaTheme.colors.accentPurple,
             )
         )

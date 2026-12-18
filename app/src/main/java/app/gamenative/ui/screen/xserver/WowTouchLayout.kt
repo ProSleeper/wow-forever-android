@@ -165,6 +165,58 @@ internal object WowTouchLayout {
         return if (active) touch else manager.getProfile(padId.toIntOrNull() ?: 0) ?: manager.getProfile(0)
     }
 
+    /**
+     * "Reset 28 cells": the touch layout keeps every other button as it is (a D-pad or ABXY the
+     * player placed stays put) and only its 28 cells are taken out and made again, pinned to
+     * PadGrid's slots, so cells moved or deleted in the editor come back (2026-12-18, the player
+     * found two cells a few pixels off and didn't want "UI reset" to undo the pad buttons). Works on
+     * the touch profile whether or not it is in use; returns it, or null when there is none or it
+     * could not be written (then nothing changed). The caller reloads its elements if it is in use.
+     */
+    fun resetCells(
+        context: Context,
+        container: Container,
+        manager: InputControlsManager,
+        viewWidth: Int,
+        viewHeight: Int,
+        gameAspect: Float = 0f,
+    ): ControlsProfile? {
+        val touchId = container.getExtra(TOUCH_KEY, "").toIntOrNull() ?: return null
+        val touch = manager.getProfile(touchId) ?: return null
+        val file = ControlsProfile.getProfileFile(context, touchId)
+        val data = runCatching { JSONObject(FileUtils.readString(file)) }.getOrNull() ?: return null
+        val fresh = withFreshCells(data, viewWidth, viewHeight, gameAspect)
+        return if (FileUtils.writeString(file, fresh.toString())) touch else null
+    }
+
+    /** Whether [element] (as in a profile file) is one of the 28 cells: a blank square button on one of their keys. */
+    fun isCell(element: JSONObject): Boolean {
+        if (element.optString("type") != "BUTTON" || element.optString("shape") != "SQUARE") return false
+        if (element.optString("text") != CELL_TEXT) return false
+        val first = element.optJSONArray("bindings")?.opt(0) ?: return false
+        val bound = runCatching { BindingCombo.fromJsonValue(first).toJsonValue().toString() }.getOrNull() ?: return false
+        return cellKeyValues.contains(bound)
+    }
+
+    private val cellKeyValues: Set<String> by lazy {
+        ROW_KEYS.flatten().map { BindingCombo.of(it).toJsonValue().toString() }.toSet()
+    }
+
+    /** [touch] (a touch profile's JSON) with its cells taken out and the 28 made again; everything else as it was. */
+    fun withFreshCells(touch: JSONObject, viewWidth: Int, viewHeight: Int, gameAspect: Float = 0f): JSONObject {
+        val data = JSONObject(touch.toString())
+        val old = data.optJSONArray("elements") ?: JSONArray()
+        val elements = JSONArray()
+        for (i in 0 until old.length()) {
+            val element = old.optJSONObject(i) ?: continue
+            if (!isCell(element)) elements.put(element)
+        }
+        val cells = elementsJson(viewWidth, viewHeight, gameAspect)
+        for (i in 0 until cells.length()) elements.put(cells.getJSONObject(i))
+        data.put("elements", elements)
+        return data
+    }
+
     /** The pad layout WFA ships ("Physical Controller Default"), what "UI reset" puts back in the pad layout. */
     const val DEFAULT_PAD_ASSET = "inputcontrols/profiles/controls-0.icp"
 

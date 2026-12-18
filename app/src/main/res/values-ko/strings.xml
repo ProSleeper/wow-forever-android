@@ -641,6 +641,11 @@
     <string name="wow_touch_reset_pad_failed">가상 패드 배치를 기본 배치로 되돌리지 못했습니다.</string>
     <string name="wow_touch_reset_confirm">초기화</string>
     <string name="wow_touch_reset_done">PC형 UI 배치를 다시 만들었습니다.</string>
+    <string name="wow_touch_cells_reset">28칸 초기화</string>
+    <string name="wow_touch_cells_reset_message">PC형 UI의 28칸만 처음 자리(PadGrid 칸 위)로 다시 만듭니다. 옮기거나 지운 칸이 돌아옵니다. 십자·ABXY 같은 다른 버튼은 지금 자리 그대로 둡니다.</string>
+    <string name="wow_touch_cells_reset_done">28칸을 처음 자리로 다시 만들었습니다.</string>
+    <string name="wow_touch_cells_reset_failed">28칸을 다시 만들지 못했습니다.</string>
+    <string name="wow_touch_cells_reset_none">PC형 UI 배치가 아직 없습니다. 먼저 \"PC형 UI 켜기\"를 눌러 주세요.</string>
     <string name="wow_touch_reset_sizes">화면 크기: 터치 %1$d × %2$d, 게임 %3$d × %4$d</string>
     <string name="radial_menu_settings_title">방사형 메뉴</string>
     <string name="radial_menu_cancel">취소</string>

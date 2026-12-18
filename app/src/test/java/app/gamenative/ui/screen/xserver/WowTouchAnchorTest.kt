@@ -188,4 +188,105 @@ class WowTouchAnchorTest {
         assertFalse(json.has("template"))
         assertEquals(0, asset.getInt("id"))
     }
+
+    // --- 28-cell reset --------------------------------------------------------------------------------------
+
+    /** A pad with a D-pad the player placed and a square button of their own on key 1 (not a cell: it has a label). */
+    private fun playersPad(): JSONObject {
+        val dpad = JSONObject().put("type", "D_PAD").put("shape", "CIRCLE").put("x", 0.123).put("y", 0.456).put("scale", 1.3)
+            .put("toggleSwitch", false).put("text", "").put("iconId", 0)
+            .put("bindings", JSONArray().apply {
+                listOf(Binding.GAMEPAD_DPAD_UP, Binding.GAMEPAD_DPAD_RIGHT, Binding.GAMEPAD_DPAD_DOWN, Binding.GAMEPAD_DPAD_LEFT)
+                    .forEach { put(BindingCombo.of(it).toJsonValue()) }
+            })
+        val own = JSONObject().put("type", "BUTTON").put("shape", "SQUARE").put("text", "1").put("x", 0.3).put("y", 0.3)
+            .put("scale", 1.0).put("toggleSwitch", false).put("iconId", 0)
+            .put("bindings", JSONArray().apply {
+                put(BindingCombo.of(Binding.KEY_1).toJsonValue())
+                repeat(3) { put(BindingCombo.none().toJsonValue()) }
+            })
+        return JSONObject().put("id", 0).put("name", "pad").put("cursorSpeed", 1.0).put("elements", JSONArray().put(dpad).put(own))
+    }
+
+    @Test
+    fun withFreshCells_remakesOnlyTheCells_andKeepsThePlayersButtonsWhereTheyAre() {
+        val gameAspect = 2184f / 1968f
+        val touch = WowTouchLayout.profileJson(playersPad(), 2184, 1968, gameAspect)
+        val elements = touch.getJSONArray("elements")
+        assertEquals(30, elements.length())
+        // The player moves the D-pad (kept), drags a cell off its slot (loses its pin) and deletes another.
+        elements.getJSONObject(0).put("x", 0.2).put("y", 0.6)
+        val moved = elements.getJSONObject(2)
+        moved.put("x", moved.getDouble("x") - 0.004)
+        moved.remove("anchorX")
+        moved.remove("anchorY")
+        elements.remove(5)
+
+        val fresh = WowTouchLayout.withFreshCells(touch, 2184, 1968, gameAspect)
+        val out = fresh.getJSONArray("elements")
+        assertEquals(30, out.length())
+        assertEquals(0.2, out.getJSONObject(0).getDouble("x"), 1e-9)
+        assertEquals(0.6, out.getJSONObject(0).getDouble("y"), 1e-9)
+        assertEquals(1.3, out.getJSONObject(0).getDouble("scale"), 1e-9)
+        assertEquals("1", out.getJSONObject(1).getString("text"))
+        val expected = WowTouchLayout.elementsJson(2184, 1968, gameAspect)
+        for (i in 0 until 28) assertEquals(expected.getJSONObject(i).toString(), out.getJSONObject(2 + i).toString())
+        // Everything else in the profile stays as well.
+        assertEquals(touch.getString("name"), fresh.getString("name"))
+    }
+
+    @Test
+    fun isCell_onlyForTheBlankSquaresOnTheCellKeys() {
+        val cells = WowTouchLayout.elementsJson(2184, 1968)
+        for (i in 0 until cells.length()) assertTrue(WowTouchLayout.isCell(cells.getJSONObject(i)))
+        val pad = playersPad().getJSONArray("elements")
+        assertFalse(WowTouchLayout.isCell(pad.getJSONObject(0)))
+        assertFalse(WowTouchLayout.isCell(pad.getJSONObject(1)))
+        val blankOnA = JSONObject(cells.getJSONObject(0).toString())
+            .put("bindings", JSONArray().put(BindingCombo.of(Binding.GAMEPAD_BUTTON_A).toJsonValue()))
+        assertFalse(WowTouchLayout.isCell(blankOnA))
+    }
+
+    @Test
+    fun resetCells_rewritesTheTouchProfile_cellsPinnedAgain_padButtonsKept() {
+        val manager = com.winlator.inputcontrols.InputControlsManager(context).apply { getProfiles(false) }
+        val pad = manager.importProfile(playersPad())!!
+        val container = com.winlator.container.Container("cells").apply {
+            rootDir = java.io.File(context.cacheDir, "container-cells").apply { mkdirs() }
+            putExtra("profileId", pad.id.toString())
+        }
+        val gameAspect = 2184f / 1968f
+        val touch = WowTouchLayout.switch(context, container, manager, 2184, 1968, gameAspect)!!
+        val file = ControlsProfile.getProfileFile(context, touch.id)
+        // In the PC-style UI the player moves the D-pad and drags the "1" cell away.
+        val json = JSONObject(FileUtils.readString(file))
+        val elements = json.getJSONArray("elements")
+        elements.getJSONObject(0).put("x", 0.25)
+        elements.getJSONObject(2).put("x", 0.1).remove("anchorX")
+        FileUtils.writeString(file, json.toString())
+
+        val again = WowTouchLayout.resetCells(context, container, manager, 2184, 1968, gameAspect)!!
+        assertEquals(touch.id, again.id)
+        assertTrue(WowTouchLayout.isActive(container))
+        val icView = view(2184, 1968)
+        again.loadElements(icView)
+        assertEquals(30, again.elements.size)
+        val saved = JSONObject(FileUtils.readString(file)).getJSONArray("elements")
+        assertEquals(0.25, saved.getJSONObject(0).getDouble("x"), 1e-9)
+        val one = again.elements.single { it.getBindingComboAt(0) == BindingCombo.of(Binding.KEY_1) && it.text == " " }
+        assertEquals(0.5320f * 2184, one.x.toFloat(), 1.5f)
+        assertEquals(0.9489f * 1968, one.y.toFloat(), 1.5f)
+        // The pad layout itself is untouched.
+        assertEquals(0.123, JSONObject(FileUtils.readString(ControlsProfile.getProfileFile(context, pad.id)))
+            .getJSONArray("elements").getJSONObject(0).getDouble("x"), 1e-9)
+    }
+
+    @Test
+    fun resetCells_withoutATouchLayout_doesNothing() {
+        val manager = com.winlator.inputcontrols.InputControlsManager(context).apply { getProfiles(false) }
+        val container = com.winlator.container.Container("nocells").apply {
+            rootDir = java.io.File(context.cacheDir, "container-nocells").apply { mkdirs() }
+        }
+        assertEquals(null, WowTouchLayout.resetCells(context, container, manager, 2184, 1968))
+    }
 }
