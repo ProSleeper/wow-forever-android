@@ -48,8 +48,8 @@ class WowTouchLayoutTest {
     fun cells_landOnPadGridsTable_toThePixel_onTheFold7() {
         // Centers from PadGrid's docs/DEVELOPMENT.md section 4 (Fold7 inner screen), as screen fractions.
         val expected = mapOf(
-            Binding.KEY_1 to (0.5320f to 0.9489f),
-            Binding.KEY_4 to (0.7120f to 0.9489f),
+            Binding.KEY_1 to (0.7720f to 0.9489f),
+            Binding.KEY_4 to (0.9520f to 0.9489f),
             Binding.KEY_5 to (0.5320f to 0.8712f),
             Binding.KEY_9 to (0.7720f to 0.8712f),
             Binding.KEY_EQUAL to (0.9520f to 0.8712f),
@@ -162,7 +162,7 @@ class WowTouchLayoutTest {
         // Made in a view that looked 2163 x 1932: the anchors still follow the game (X screen) shape.
         val elements = WowTouchLayout.elementsJson(2163, 1932, gameAspect = 1012f / 912f)
         val bottomLeft = elements.getJSONObject(0)
-        assertEquals(0.5320, bottomLeft.getDouble("anchorX"), 0.0006)
+        assertEquals(0.7720, bottomLeft.getDouble("anchorX"), 0.0006)
         assertEquals(0.9489, bottomLeft.getDouble("anchorY"), 0.0006)
         val topLeft = elements.getJSONObject(20)
         assertEquals(BindingCombo.of(Binding.KEY_BRACKET_LEFT), BindingCombo.fromJsonValue(topLeft.getJSONArray("bindings").get(0)))

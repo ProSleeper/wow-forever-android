@@ -17,7 +17,8 @@ import org.json.JSONObject
  * physical-controller bindings untouched) plus 28 nearly invisible square buttons at the bottom
  * right, laid over the PadGrid addon (a separate WoW addon), which redraws WoW's gamepad HUD bars
  * as four flat rows and binds one key to each slot. Rows, bottom to top: base bar (D-pad slots
- * only) 1-4, LT 5-0,-,=, RT F1-F8, LT+RT [ ] ; ' , . / \ . No modifier keys: WoW's self-cast
+ * only, on the right half since version 5) 1-4, LT 5-0,-,=, RT F1-F8, LT+RT [ ] ; ' , . / \ .
+ * No modifier keys: WoW's self-cast
  * modifier is Alt. Dragging from a cell still turns the camera (button look-through).
  *
  * The copy is its own profile, so the user can move its buttons in the editor; it is only made
@@ -36,9 +37,12 @@ internal object WowTouchLayout {
      * 2 = PadGrid's 4 x 8 rows. 3 = the user's own pad buttons kept, cells corrected for the
      * editor's snapping. 4 = cells pinned to the game picture (anchorX/anchorY/anchorWidth, placed
      * from the live view at every load): version 3 still sat about 14 px high and 11-17 px left on
-     * the Fold7, matching a view about 2163 x 1932 when the elements were loaded.
+     * the Fold7, matching a view about 2163 x 1932 when the elements were loaded. 5 = the bottom
+     * row's 4 cells on the right half, under the right thumb (2026-12-18, PadGrid moved its slots
+     * the same way); from 5 on an older layout gets only its cells made again ([withFreshCells]),
+     * so buttons the player placed in it stay.
      */
-    const val LAYOUT_VERSION = "4"
+    const val LAYOUT_VERSION = "5"
 
     /** Fold7 inner screen, used only when the view has no size yet. */
     private const val FALLBACK_WIDTH = 2184
@@ -66,12 +70,14 @@ internal object WowTouchLayout {
     const val CELL = 0.056f
     private const val PITCH = 0.06f
     private const val ROW_PITCH = 0.07f
-    private const val COLUMNS = 8
     private const val MARGIN = 0.02f
     private const val CELL_OPACITY = 0.15f
 
     /** A space hides the key label, so PadGrid's spell icon underneath stays readable. */
-    private const val CELL_TEXT = " "
+    internal const val CELL_TEXT = " "
+
+    /** Every key a cell can have. */
+    val cellKeys: Set<Binding> by lazy { ROW_KEYS.flatten().toSet() }
 
     /** A cell's key and where its center should be, as fractions of the real view. */
     data class Cell(val key: Binding, val x: Float, val y: Float)
@@ -124,10 +130,10 @@ internal object WowTouchLayout {
         } else {
             val old = container.getExtra(TOUCH_KEY, "").toIntOrNull()?.let(manager::getProfile)
             val upToDate = container.getExtra(VERSION_KEY, "") == LAYOUT_VERSION
-            val touch = old?.takeIf { upToDate }
-                ?: create(context, manager, current.toIntOrNull() ?: 0, viewWidth, viewHeight, gameAspect)?.also {
-                    old?.let(manager::removeProfile)
-                }
+            // An older layout keeps the player's buttons; only its cells are made again.
+            if (old != null && !upToDate) rewriteCells(context, old, viewWidth, viewHeight, gameAspect)
+            val touch = old
+                ?: create(context, manager, current.toIntOrNull() ?: 0, viewWidth, viewHeight, gameAspect)
                 ?: return null
             container.putExtra(VERSION_KEY, LAYOUT_VERSION)
             container.putExtra(PAD_KEY, current)
@@ -183,10 +189,17 @@ internal object WowTouchLayout {
     ): ControlsProfile? {
         val touchId = container.getExtra(TOUCH_KEY, "").toIntOrNull() ?: return null
         val touch = manager.getProfile(touchId) ?: return null
-        val file = ControlsProfile.getProfileFile(context, touchId)
-        val data = runCatching { JSONObject(FileUtils.readString(file)) }.getOrNull() ?: return null
-        val fresh = withFreshCells(data, viewWidth, viewHeight, gameAspect)
-        return if (FileUtils.writeString(file, fresh.toString())) touch else null
+        if (!rewriteCells(context, touch, viewWidth, viewHeight, gameAspect)) return null
+        container.putExtra(VERSION_KEY, LAYOUT_VERSION)
+        container.saveData()
+        return touch
+    }
+
+    /** Writes [touch]'s profile file again with fresh cells ([withFreshCells]); false if it could not. */
+    private fun rewriteCells(context: Context, touch: ControlsProfile, viewWidth: Int, viewHeight: Int, gameAspect: Float): Boolean {
+        val file = ControlsProfile.getProfileFile(context, touch.id)
+        val data = runCatching { JSONObject(FileUtils.readString(file)) }.getOrNull() ?: return false
+        return FileUtils.writeString(file, withFreshCells(data, viewWidth, viewHeight, gameAspect).toString())
     }
 
     /** Whether [element] (as in a profile file) is one of the 28 cells: a blank square button on one of their keys. */
@@ -251,12 +264,13 @@ internal object WowTouchLayout {
     }
 
     /**
-     * At game start: when the touch layout is in use but was made by an older [LAYOUT_VERSION],
-     * makes it again (see [reset]) so the fix reaches the phone without switching back and forth.
+     * At game start: when the touch layout was made by an older [LAYOUT_VERSION], makes its cells
+     * again (see [resetCells]: the player's other buttons stay) so the change reaches the phone
+     * without switching back and forth.
      */
     fun upgradeIfOld(context: Context, container: Container, manager: InputControlsManager, gameAspect: Float) {
-        if (!isActive(container) || container.getExtra(VERSION_KEY, "") == LAYOUT_VERSION) return
-        reset(context, container, manager, 0, 0, gameAspect)
+        if (!exists(container) || container.getExtra(VERSION_KEY, "") == LAYOUT_VERSION) return
+        resetCells(context, container, manager, 0, 0, gameAspect)
     }
 
     /** Width over height of a "WxH" screen size, or 0. */
@@ -293,13 +307,16 @@ internal object WowTouchLayout {
         return data
     }
 
-    /** PadGrid's slots, bottom row first, as fractions of a screen [aspect] (width over height) wide. */
+    /**
+     * PadGrid's slots, bottom row first, as fractions of a screen [aspect] (width over height) wide.
+     * Every row ends at the right edge, so the bottom row's 4 cells sit under the right half.
+     */
     fun cells(aspect: Float): List<Cell> {
         val half = CELL / 2
         val bottom = 1f - MARGIN - half * aspect
         return ROW_KEYS.flatMapIndexed { row, keys ->
             keys.mapIndexed { col, key ->
-                Cell(key, x = 1f - MARGIN - half - (COLUMNS - 1 - col) * PITCH, y = bottom - row * ROW_PITCH * aspect)
+                Cell(key, x = 1f - MARGIN - half - (keys.size - 1 - col) * PITCH, y = bottom - row * ROW_PITCH * aspect)
             }
         }
     }

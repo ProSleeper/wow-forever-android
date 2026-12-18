@@ -31,6 +31,7 @@ import androidx.core.graphics.ColorUtils;
 import app.gamenative.R;
 import app.gamenative.data.GyroSettings;
 import app.gamenative.data.ShooterModeConfig;
+import app.gamenative.ui.screen.xserver.RadialStickPad;
 import com.winlator.inputcontrols.Binding;
 import com.winlator.inputcontrols.BindingCombo;
 import com.winlator.inputcontrols.ControlElement;
@@ -103,6 +104,12 @@ public class InputControlsView extends View {
     private final SparseArray<PendingButtonLook> pendingButtonLooks = new SparseArray<>();
     // General look-through owns one movement-only pointer and quarantines background pointers.
     private final LookThroughPointerState lookThroughPointerState = new LookThroughPointerState();
+    /** WoW radial menu: a see-through right stick over the 28 cells while START's menu is open. */
+    private final RadialStickPad radialStickPad = new RadialStickPad();
+    private final Paint radialStickPadPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** Taps passed through the pad press the button under them with ids from here (not a finger's). */
+    private static final int RADIAL_PAD_TAP_POINTER = 1000;
+    private static final long RADIAL_PAD_TAP_MS = 60;
     // Pointers whose DOWN event was delivered to TouchpadView's normal gesture system.
     private final SparseBooleanArray touchpadPointers = new SparseBooleanArray();
     private final int lookThroughTouchSlop;
@@ -209,6 +216,10 @@ public class InputControlsView extends View {
 
     private void cancelTouchRouting() {
         cancelBindingSequences();
+        if (radialStickPad.getPointerId() != RadialStickPad.NO_POINTER) {
+            radialStickPad.cancelTouch();
+            setRadialPadStick(0f, 0f);
+        }
         if (radialMenuTouchActive) handleRadialMenuTouchUp(radialMenuTouchPointerId, false);
         if (profile != null) {
             for (ControlElement element : profile.getElements()) element.cancelTouch();
@@ -331,6 +342,8 @@ public class InputControlsView extends View {
             drawContainerShooterToggle(canvas);
         }
 
+        if (radialStickPad.getShown() && !editMode) drawRadialStickPad(canvas);
+
         super.onDraw(canvas);
     }
 
@@ -435,6 +448,7 @@ public class InputControlsView extends View {
 
     private void setProfileInternal(ControlsProfile profile, boolean preserveOverlayVisibility) {
         cancelTouchRouting();
+        radialStickPad.hide();
 
         final boolean profileChanged;
         final boolean overlayProfileVisible;
@@ -1489,6 +1503,13 @@ public class InputControlsView extends View {
                     float x = event.getX(actionIndex);
                     float y = event.getY(actionIndex);
 
+                    if (radialStickPad.getShown()
+                            && radialStickPad.down(pointerId, x, y, isOnNonCellElement(x, y))) {
+                        handled = true;
+                        invalidate();
+                        break;
+                    }
+
                     // Shooter mode intercept (use containerShooterMode so toggle button is always reachable)
                     if ((shooterModeActive || containerShooterMode)
                             && handleShooterTouchDown(pointerId, x, y, !touchscreenMode)) {
@@ -1537,6 +1558,13 @@ public class InputControlsView extends View {
                         float x = event.getX(i);
                         float y = event.getY(i);
 
+                        if (radialStickPad.owns(event.getPointerId(i))) {
+                            float[] stick = radialStickPad.move(event.getPointerId(i), x, y);
+                            if (stick != null) setRadialPadStick(stick[0], stick[1]);
+                            invalidate();
+                            continue;
+                        }
+
                         // Shooter mode intercept per pointer
                         if (shooterModeActive || containerShooterModeRuntime) {
                             int pid = event.getPointerId(i);
@@ -1576,6 +1604,16 @@ public class InputControlsView extends View {
                 case MotionEvent.ACTION_CANCEL:
                     if (actionMasked == MotionEvent.ACTION_CANCEL) {
                         cancelTouchRouting();
+                        handled = true;
+                        break;
+                    }
+                    if (radialStickPad.owns(pointerId)) {
+                        float upX = event.getX(actionIndex);
+                        float upY = event.getY(actionIndex);
+                        RadialStickPad.Release release = radialStickPad.up(pointerId);
+                        if (release == RadialStickPad.Release.TAP) tapThroughRadialStickPad(pointerId, upX, upY);
+                        else setRadialPadStick(0f, 0f);
+                        invalidate();
                         handled = true;
                         break;
                     }
@@ -1638,6 +1676,91 @@ public class InputControlsView extends View {
 
     public void handleInputEvent(Binding binding, boolean isActionDown) {
         handleInputEvent(binding, isActionDown, 0, binding);
+    }
+
+    /** Whether the drag pad for WoW's radial menu is up (tests, debugging). */
+    public RadialStickPad getRadialStickPad() {
+        return radialStickPad;
+    }
+
+    private void showRadialStickPad() {
+        if (profile == null || editMode || getWidth() == 0) return;
+        RectF cells = null;
+        for (ControlElement element : profile.getElements()) {
+            if (!RadialStickPad.isCell(element)) continue;
+            android.graphics.Rect box = element.getBoundingBox();
+            if (cells == null) cells = new RectF(box);
+            else cells.union(box.left, box.top, box.right, box.bottom);
+        }
+        if (cells != null && radialStickPad.show(cells, getWidth() * RadialStickPad.RADIUS_OF_WIDTH)) invalidate();
+    }
+
+    private void hideRadialStickPad() {
+        boolean held = radialStickPad.getPointerId() != RadialStickPad.NO_POINTER;
+        radialStickPad.hide();
+        if (held) {
+            setRadialPadStick(0f, 0f);
+            commitGamepadState();
+        }
+        invalidate();
+    }
+
+    /** True when (x, y) is on a button that is not a cell (START, the D-pad, ...): the pad leaves it alone. */
+    private boolean isOnNonCellElement(float x, float y) {
+        if (profile == null) return false;
+        for (ControlElement element : profile.getElements()) {
+            if (!RadialStickPad.isCell(element) && element.containsPoint(x, y)) return true;
+        }
+        return false;
+    }
+
+    /** The right stick from the pad, x right and y down (as the on-screen stick sends it). */
+    private void setRadialPadStick(float x, float y) {
+        handleInputEvent(x < 0f ? Binding.GAMEPAD_RIGHT_THUMB_LEFT : Binding.GAMEPAD_RIGHT_THUMB_RIGHT, true, x);
+        handleInputEvent(y < 0f ? Binding.GAMEPAD_RIGHT_THUMB_UP : Binding.GAMEPAD_RIGHT_THUMB_DOWN, true, y);
+    }
+
+    /** A tap on the pad (no drag) goes to the button under it as a short press. */
+    private void tapThroughRadialStickPad(int pointerId, float x, float y) {
+        if (profile == null) return;
+        final int tapPointer = RADIAL_PAD_TAP_POINTER + pointerId;
+        boolean pressed = false;
+        for (ControlElement element : profile.getElements()) {
+            if (element.handleTouchDown(tapPointer, x, y)) pressed = true;
+        }
+        if (!pressed) return;
+        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        postDelayed(() -> {
+            if (profile == null) return;
+            for (ControlElement element : profile.getElements()) element.handleTouchUp(tapPointer);
+            commitGamepadState();
+            invalidate();
+        }, RADIAL_PAD_TAP_MS);
+    }
+
+    private void drawRadialStickPad(Canvas canvas) {
+        float density = getResources().getDisplayMetrics().density;
+        radialStickPadPaint.setStyle(Paint.Style.STROKE);
+        radialStickPadPaint.setStrokeWidth(2f * density);
+        radialStickPadPaint.setColor(Color.argb(70, 255, 255, 255));
+        RectF region = radialStickPad.getRegion();
+        float corner = 8f * density;
+        canvas.drawRoundRect(region, corner, corner, radialStickPadPaint);
+        if (radialStickPad.getDragging()) {
+            float radius = getWidth() * RadialStickPad.RADIUS_OF_WIDTH;
+            radialStickPadPaint.setColor(Color.argb(110, 255, 255, 255));
+            canvas.drawCircle(radialStickPad.getStartX(), radialStickPad.getStartY(), radius, radialStickPadPaint);
+            radialStickPadPaint.setStyle(Paint.Style.FILL);
+            radialStickPadPaint.setColor(Color.argb(150, 255, 255, 255));
+            float dx = radialStickPad.getCurrentX() - radialStickPad.getStartX();
+            float dy = radialStickPad.getCurrentY() - radialStickPad.getStartY();
+            float length = (float) Math.sqrt(dx * dx + dy * dy);
+            if (length > radius) {
+                dx = dx / length * radius;
+                dy = dy / length * radius;
+            }
+            canvas.drawCircle(radialStickPad.getStartX() + dx, radialStickPad.getStartY() + dy, 14f * density, radialStickPadPaint);
+        }
     }
 
     public void handleInputEvent(BindingCombo bindingCombo, boolean isActionDown) {
@@ -1743,6 +1866,10 @@ public class InputControlsView extends View {
 
     public void handleInputEvent(Binding binding, boolean isActionDown, float offset, Object source) {
         if (binding == null || binding == Binding.NONE) return;
+
+        // WoW's START opens its radial menu: put the drag pad over the cells; B closes the menu.
+        if (isActionDown && binding == Binding.GAMEPAD_BUTTON_START) showRadialStickPad();
+        else if (isActionDown && binding == Binding.GAMEPAD_BUTTON_B && radialStickPad.getShown()) hideRadialStickPad();
 
         if (binding == Binding.GYRO_MODIFIER) {
             setGyroModifierPressed(source, isActionDown);

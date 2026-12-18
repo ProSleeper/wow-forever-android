@@ -47,10 +47,10 @@ class WowTouchAnchorTest {
     private fun cell(elements: List<ControlElement>, key: Binding) =
         elements.single { it.getBindingComboAt(0) == BindingCombo.of(key) }
 
-    // Centers from PadGrid's docs/DEVELOPMENT.md section 4 (Fold7, game aspect 2184 / 1968).
+    // Centers from PadGrid's docs/DEVELOPMENT.md section 4 (Fold7, game aspect 2184 / 1968); bottom row on the right since layout 5.
     private val table = mapOf(
-        Binding.KEY_1 to (0.5320f to 0.9489f),
-        Binding.KEY_4 to (0.7120f to 0.9489f),
+        Binding.KEY_1 to (0.7720f to 0.9489f),
+        Binding.KEY_4 to (0.9520f to 0.9489f),
         Binding.KEY_9 to (0.7720f to 0.8712f),
         Binding.KEY_F8 to (0.9520f to 0.7936f),
         Binding.KEY_BRACKET_LEFT to (0.5320f to 0.7159f),
@@ -84,7 +84,7 @@ class WowTouchAnchorTest {
         val json = WowTouchLayout.profileJson(null, 2184, 1968, 2184f / 1968f)
         val small = load(json, 9002, view(2163, 1932))
         val key1 = cell(small, Binding.KEY_1)
-        assertEquals(0.5320f * 2163, key1.x.toFloat(), 1.5f)
+        assertEquals(0.7720f * 2163, key1.x.toFloat(), 1.5f)
         assertEquals(0.9489f * 1932, key1.y.toFloat(), 1.5f)
     }
 
@@ -274,7 +274,7 @@ class WowTouchAnchorTest {
         val saved = JSONObject(FileUtils.readString(file)).getJSONArray("elements")
         assertEquals(0.25, saved.getJSONObject(0).getDouble("x"), 1e-9)
         val one = again.elements.single { it.getBindingComboAt(0) == BindingCombo.of(Binding.KEY_1) && it.text == " " }
-        assertEquals(0.5320f * 2184, one.x.toFloat(), 1.5f)
+        assertEquals(0.7720f * 2184, one.x.toFloat(), 1.5f)
         assertEquals(0.9489f * 1968, one.y.toFloat(), 1.5f)
         // The pad layout itself is untouched.
         assertEquals(0.123, JSONObject(FileUtils.readString(ControlsProfile.getProfileFile(context, pad.id)))
@@ -288,5 +288,124 @@ class WowTouchAnchorTest {
             rootDir = java.io.File(context.cacheDir, "container-nocells").apply { mkdirs() }
         }
         assertEquals(null, WowTouchLayout.resetCells(context, container, manager, 2184, 1968))
+    }
+
+    // --- layout 5: bottom row on the right; older layouts get only their cells made again ---------------------
+
+    @Test
+    fun anOlderTouchLayout_getsNewCells_butKeepsThePlayersButtons() {
+        val manager = com.winlator.inputcontrols.InputControlsManager(context).apply { getProfiles(false) }
+        val pad = manager.importProfile(playersPad())!!
+        val container = com.winlator.container.Container("upgrade").apply {
+            rootDir = java.io.File(context.cacheDir, "container-upgrade").apply { mkdirs() }
+            putExtra("profileId", pad.id.toString())
+        }
+        val gameAspect = 2184f / 1968f
+        val touch = WowTouchLayout.switch(context, container, manager, 2184, 1968, gameAspect)!!
+        val file = ControlsProfile.getProfileFile(context, touch.id)
+        // As layout 4 left it: the player moved the D-pad, the "1" cell sat on the left.
+        val json = JSONObject(FileUtils.readString(file))
+        json.getJSONArray("elements").getJSONObject(0).put("x", 0.25)
+        json.getJSONArray("elements").getJSONObject(2).put("anchorX", 0.532)
+        FileUtils.writeString(file, json.toString())
+        container.putExtra("wowTouchLayout", "4")
+
+        WowTouchLayout.upgradeIfOld(context, container, manager, gameAspect)
+        val saved = JSONObject(FileUtils.readString(file)).getJSONArray("elements")
+        assertEquals(30, saved.length())
+        assertEquals(0.25, saved.getJSONObject(0).getDouble("x"), 1e-9)
+        val one = (0 until saved.length()).map { saved.getJSONObject(it) }
+            .single { WowTouchLayout.isCell(it) && BindingCombo.fromJsonValue(it.getJSONArray("bindings").get(0)) == BindingCombo.of(Binding.KEY_1) }
+        assertEquals(0.772, one.getDouble("anchorX"), 0.001)
+        assertEquals(WowTouchLayout.LAYOUT_VERSION, container.getExtra("wowTouchLayout", ""))
+
+        // Switching to the pad and back on an old version also keeps them.
+        WowTouchLayout.switch(context, container, manager, 2184, 1968, gameAspect)
+        container.putExtra("wowTouchLayout", "4")
+        val back = WowTouchLayout.switch(context, container, manager, 2184, 1968, gameAspect)!!
+        assertEquals(touch.id, back.id)
+        assertEquals(0.25, JSONObject(FileUtils.readString(file)).getJSONArray("elements").getJSONObject(0).getDouble("x"), 1e-9)
+    }
+
+    // --- radial menu drag pad ----------------------------------------------------------------------------------
+
+    /** The PC-style UI in a 2184 x 1968 view with the player's pad, a START button and a touchpad. */
+    private fun touchView(): Pair<InputControlsView, ControlsProfile> {
+        val icView = view(2184, 1968)
+        icView.setTouchpadView(io.mockk.mockk<com.winlator.widget.TouchpadView>(relaxed = true))
+        val padJson = playersPad()
+        val start = JSONObject().put("type", "BUTTON").put("shape", "ROUND_RECT").put("x", 0.539).put("y", 0.911)
+            .put("scale", 1.0).put("toggleSwitch", false).put("text", "").put("iconId", 15)
+            .put("bindings", JSONArray().apply {
+                put(BindingCombo.of(Binding.GAMEPAD_BUTTON_START).toJsonValue())
+                repeat(3) { put(BindingCombo.none().toJsonValue()) }
+            })
+        padJson.getJSONArray("elements").put(start)
+        val json = WowTouchLayout.profileJson(padJson, 2184, 1968, 2184f / 1968f)
+        val file = ControlsProfile.getProfileFile(context, 9100)
+        file.parentFile?.mkdirs()
+        FileUtils.writeString(file, json.put("id", 9100).toString())
+        val profile = ControlsProfile(context, 9100)
+        icView.setProfile(profile)
+        profile.loadElements(icView)
+        return icView to profile
+    }
+
+    private fun touch(view: InputControlsView, action: Int, x: Float, y: Float) {
+        val event = android.view.MotionEvent.obtain(0L, 0L, action, x, y, 0)
+        view.onTouchEvent(event)
+        event.recycle()
+    }
+
+    @Test
+    fun start_putsThePadOverTheCells_aDragIsTheRightStick_andLettingGoHidesIt() {
+        val (icView, profile) = touchView()
+        val pad = icView.radialStickPad
+        assertFalse(pad.shown)
+        icView.handleInputEvent(Binding.GAMEPAD_BUTTON_START, true)
+        icView.handleInputEvent(Binding.GAMEPAD_BUTTON_START, false)
+        assertTrue(pad.shown)
+        // Over the 28 cells: left edge of the 8-cell rows, bottom of the bottom row.
+        assertEquals((0.532f - 0.028f) * 2184, pad.region.left, 3f)
+        assertEquals(0.98f * 1968, pad.region.bottom, 3f)
+
+        val x = 0.70f * 2184
+        val y = 0.85f * 1968
+        touch(icView, android.view.MotionEvent.ACTION_DOWN, x, y)
+        assertTrue(pad.owns(0))
+        touch(icView, android.view.MotionEvent.ACTION_MOVE, x + 300f, y)
+        assertEquals(1f, profile.gamepadState.thumbRX, 0.01f)
+        assertEquals(0f, profile.gamepadState.thumbRY, 0.01f)
+        touch(icView, android.view.MotionEvent.ACTION_UP, x + 300f, y)
+        assertEquals(0f, profile.gamepadState.thumbRX, 0.001f)
+        assertFalse(pad.shown)
+    }
+
+    @Test
+    fun b_hidesThePad_andOtherButtonsUnderItStillWork() {
+        val (icView, _) = touchView()
+        val pad = icView.radialStickPad
+        icView.handleInputEvent(Binding.GAMEPAD_BUTTON_START, true)
+        assertTrue(pad.shown)
+        // START itself sits inside the cells' bounds (under the LT row's left half): not taken.
+        touch(icView, android.view.MotionEvent.ACTION_DOWN, 0.539f * icView.maxWidth, 0.911f * icView.maxHeight)
+        assertFalse(pad.owns(0))
+        touch(icView, android.view.MotionEvent.ACTION_UP, 0.539f * icView.maxWidth, 0.911f * icView.maxHeight)
+        assertTrue(pad.shown)
+        icView.handleInputEvent(Binding.GAMEPAD_BUTTON_B, true)
+        assertFalse(pad.shown)
+    }
+
+    @Test
+    fun withoutCells_startShowsNothing() {
+        val icView = view(2184, 1968)
+        val file = ControlsProfile.getProfileFile(context, 9101)
+        file.parentFile?.mkdirs()
+        FileUtils.writeString(file, playersPad().put("id", 9101).toString())
+        val profile = ControlsProfile(context, 9101)
+        icView.setProfile(profile)
+        profile.loadElements(icView)
+        icView.handleInputEvent(Binding.GAMEPAD_BUTTON_START, true)
+        assertFalse(icView.radialStickPad.shown)
     }
 }
